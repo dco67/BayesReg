@@ -1,0 +1,169 @@
+# Diagnostics et points influents {#sec-diagnostics}
+
+```{r}
+#| include: false
+source("_common.R")
+DG <- diagnostics(REF$x, REF$y); i15 <- which.max(DG$cook)
+R15 <- analyser("modeste", sans = i15)
+A <- analyser("influent"); B <- analyser("influent", sans = 25); DA <- diagnostics(A$x, A$y)
+n <- ST$n
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. lire un graphique des résidus en fonction des valeurs ajustées ;
+2. définir le résidu standardisé, le levier et la distance de Cook ;
+3. repérer une observation influente et mesurer son effet sur la pente et le facteur de Bayes ;
+4. décider, et rapporter, ce que l’on fait d’une observation influente.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Une observation pèse sur la droite quand elle combine deux traits : elle est **loin des autres en *x*** (un levier élevé) et **loin de la droite en *y*** (un grand résidu). Une seule observation de ce genre peut créer, ou effacer, une pente, et l’analyse bayésienne n’en est pas protégée : elle repose sur le même modèle. On ne la supprime pas en silence ; on la repère, on vérifie, et on rapporte l’analyse avec et sans elle.
+:::
+
+## Les résidus
+
+Le **résidu** d’une observation est l’écart entre son score et la droite des moindres carrés : $e_i = y_i - (a + b\,x_i)$. Si le modèle convient, les résidus n’ont aucune structure : ils forment une bande horizontale, de même largeur partout, autour de zéro.
+
+Le graphique des **résidus en fonction des valeurs ajustées** (à gauche dans l’onglet **Diagnostics**) révèle trois problèmes fréquents :
+
+- une **courbure** : les résidus sont positifs aux extrémités et négatifs au centre, ou l’inverse. La relation n’est pas linéaire (le jeu 2 d’Anscombe, chapitre 3) ;
+- un **entonnoir** : la dispersion des résidus augmente avec les valeurs ajustées. La variance n’est pas constante ;
+- un **point isolé** : un résidu beaucoup plus grand que les autres.
+
+Pour comparer les résidus entre eux, on les divise par leur écart-type estimé : ce sont les **résidus standardisés**. Si le modèle est juste, environ 95 % d’entre eux se situent entre −2 et +2.
+
+## Levier et distance de Cook
+
+Toutes les observations n’ont pas le même poids sur la pente. Le **levier** mesure l’éloignement d’une observation en *x* :
+
+$$h_i = \frac{1}{n} + \frac{(x_i - \bar x)^2}{S_{xx}} .$$
+
+Il va de 1/*n* (au point moyen) à 1. Une observation très éloignée des autres en *x* a un levier élevé : la droite pivote autour d’elle. Le levier moyen vaut 2/*n* ; on surveille habituellement les leviers supérieurs à 4/*n*.
+
+La **distance de Cook** [@cook1977] combine le levier et le résidu : elle mesure à quel point toutes les valeurs ajustées changeraient si l’on retirait l’observation. On examine une observation dont la distance dépasse le repère 4/*n* ; une distance supérieure à 1 signale une observation qui, à elle seule, déplace nettement la droite.
+
+```{r}
+#| label: fig-influence
+#| fig-cap: "Le point qui pèse lourd (25 étudiants). À gauche, le nuage avec la droite des moindres carrés, avec et sans l’observation n° 25. À droite, levier et résidu standardisé ; la taille du point est la distance de Cook."
+#| fig-height: 3.4
+dd <- data.frame(x = A$x, y = A$y, n25 = seq_along(A$x) == 25)
+g1 <- ggplot(dd, aes(x, y)) + geom_abline(intercept = A$st$a, slope = A$st$b, colour = COUL$seuil, linewidth = 1) +
+  geom_abline(intercept = B$st$a, slope = B$st$b, colour = COUL$mco, linewidth = 1, linetype = 2) +
+  geom_point(aes(colour = n25), size = 2.2) + scale_colour_manual(values = c(`FALSE` = COUL$point, `TRUE` = COUL$seuil), guide = "none") +
+  annotate("text", x = 21.5, y = 93, label = "n° 25", colour = COUL$seuil, hjust = 1, size = 3.5) +
+  scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Heures d’étude", y = "Score", subtitle = "Trait plein : avec n° 25 ; tirets : sans")
+g2 <- ggplot(DA, aes(levier, rstd)) + geom_hline(yintercept = c(-2, 0, 2), colour = "grey60", linetype = c(3, 1, 3)) + geom_vline(xintercept = 4 / nrow(DA), colour = "grey60", linetype = 3) +
+  geom_point(aes(size = cook), colour = COUL$point, alpha = .7) + annotate("text", x = DA$levier[25], y = DA$rstd[25], label = "n° 25", colour = COUL$seuil, vjust = -1.6, size = 3.5) +
+  scale_size_area(max_size = 9, guide = "none") + scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Levier", y = "Résidu standardisé")
+gridExtra::grid.arrange(g1, g2, ncol = 2)
+```
+
+## Un point qui pèse lourd {#sec-influence}
+
+Dans le scénario **Un point qui pèse lourd**, l’un des 25 étudiants déclare 22 heures d’étude par semaine, alors que les autres en déclarent entre `r nb(min(A$x[-25]), 1)` et `r nb(max(A$x[-25]), 1)`, et obtient 98. Son levier vaut `r nb(DA$levier[25], 2)` : à lui seul, il porte la moitié de l’information sur la pente. Son résidu standardisé, `r nb(DA$rstd[25], 2)`, est élevé, et sa distance de Cook, `r nb(DA$cook[25], 2)`, dépasse largement 1 (@fig-influence).
+
+```{r}
+#| label: tbl-avec-sans
+#| tbl-cap: "Le point qui pèse lourd : analyses avec et sans l’observation n° 25 (r = 0,354, pente utile de 1)."
+lg <- function(a, nom) data.frame(Analyse = nom, n = a$st$n, `Pente MCO b` = fmt(a$st$b), `p (MCO)` = fmt(a$m$p, 3), `Pente estimée` = fmt(a$z$beta),
+  `Intervalle crédible` = intervalle(a$z$ic), `P(β > 1)` = pct(a$z$p_util), `BF₁₀` = fmt_bf(a$z$log_bf), check.names = FALSE)
+knitr::kable(rbind(lg(A, "Avec n° 25"), lg(B, "Sans n° 25")), align = "lrrrrcrr", row.names = FALSE)
+```
+
+Le @tbl-avec-sans montre l’ampleur de l’effet. Avec cet étudiant, la pente est « significative » (*p* = `r nb(A$m$p, 3)`) et les données soutiennent modérément un lien (BF₁₀ = `r bfm(A$z$log_bf)`). Sans lui, la pente des 24 autres est presque nulle et le facteur de Bayes penche vers l’absence de lien (BF₁₀ = `r bfm(B$z$log_bf)`). Toute la conclusion repose sur une seule personne.
+
+Le cas extrême est le jeu 4 d’Anscombe (chapitre 3) : dix observations ont la même valeur de *x*, la onzième est isolée. Son levier vaut exactement 1 ; sans elle, la pente n’est même pas définie. L’onglet **Diagnostics** le signale explicitement.
+
+## Et dans le cas de référence ?
+
+Le cas de référence a aussi une observation qui ressort : le n° `r i15`, un étudiant qui déclare `r nb(REF$x[i15], 1)` heure d’étude et obtient `r nb(REF$y[i15], 1)`. Il est à la fois isolé en *x* (levier `r nb(DG$levier[i15], 2)`) et bien au-dessus de la droite. Sa distance de Cook vaut `r nb(DG$cook[i15], 2)`, au-delà du repère 4/*n* = `r nb(4 / n, 3)`, mais sous 1. Le graphique des résidus ne montre ni courbure ni entonnoir (@fig-app-diagnostics).
+
+Pourtant, son effet n’est pas négligeable. Sans lui, la pente estimée passe de `r nb(RES$beta)` à `r nb(R15$z$beta)`, P(β > 1) de `r pct(RES$p_util)` à `r pct(R15$z$p_util)`, et BF₁₀ de `r bfm(RES$log_bf)` à `r bfm(R15$z$log_bf)` : d’un soutien anecdotique à un soutien fort. Cet étudiant, qui réussit très bien en étudiant très peu, **affaiblit** le lien. Rien ne justifie de l’exclure : il est plausible, et c’est précisément le genre d’étudiant qui existe. Mais le compte rendu devrait mentionner que la force de la conclusion dépend en partie de lui. Une distance de Cook inférieure à 1 ne garantit donc pas qu’une observation est sans importance : seule la comparaison des deux analyses le dit.
+
+![L’onglet **Diagnostics**, cas de référence](images/app-diagnostics.png){#fig-app-diagnostics}
+
+## Que faire d’une observation influente ?
+
+1. **Vérifier.** Une erreur de saisie (22 heures au lieu de 2,2 ?), un questionnaire mal rempli, un étudiant hors population (un auditeur libre) : si l’on trouve une raison **de fond**, on corrige ou on exclut, et on le dit.
+2. **Ne pas exclure parce que le résultat déplaît.** Retirer une observation légitime pour obtenir la conclusion souhaitée, ou pour la faire disparaître, est une manipulation. Le critère d’exclusion doit valoir indépendamment du sens de l’effet, et idéalement être fixé d’avance.
+3. **Rapporter les deux analyses.** Quand une observation légitime change la conclusion, le compte rendu donne l’analyse avec et sans elle. Le lecteur sait alors que le résultat est fragile.
+4. **Envisager un autre modèle.** Si la relation est courbe, une régression polynomiale ; si des valeurs extrêmes sont attendues, une **régression robuste**, qui donne moins de poids aux résidus extrêmes. Ce sont d’autres outils de la collection.
+
+::: {.callout-warning title="Ce que l’analyse bayésienne ne corrige pas"}
+L’a priori rapproche la pente de zéro, mais il ne repère pas les observations influentes : avec le point n° 25, la pente estimée reste `r nb(A$z$beta)` et BF₁₀ = `r bfm(A$z$log_bf)`. Le modèle bayésien de l’application suppose, comme les moindres carrés, des écarts normaux de même variance. Les diagnostics s’appliquent donc aux deux analyses.
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- L’onglet **Diagnostics** demande les observations (scénario, simulation ou fichier) ; avec des résumés, il est indisponible.
+- À gauche, les résidus en fonction des valeurs ajustées, avec une courbe de tendance ; à droite, levier et résidu standardisé, la taille du point étant la distance de Cook. Les trois observations les plus influentes sont numérotées.
+- Le tableau liste les cinq observations les plus influentes ; l’encadré interprète la plus forte.
+- **Exclure une observation**, dans la colonne de gauche, retire une observation de **toutes** les analyses. Un bandeau rouge le rappelle dans chaque onglet, et le compte rendu le mentionne (@fig-app-exclusion).
+:::
+
+![**Diagnostics** après exclusion de l’observation n° 25 du scénario « Un point qui pèse lourd »](images/app-exclusion.png){#fig-app-exclusion}
+
+## Atelier guidé dans l’application {#sec-atelier-7}
+
+1. Chargez **Un point qui pèse lourd** et ouvrez **Diagnostics**. Quelle observation a la plus grande distance de Cook ? Quel est son levier ?
+2. Dans **Analyse > Résultats**, notez la pente estimée, P(β > 1) et BF₁₀.
+3. Dans la colonne de gauche, **Exclure une observation** : n° 25. Notez les mêmes résultats. Que devient le nuage dans **Données** ?
+4. Revenez à **Aucune**. Chargez le cas de référence et repérez l’observation la plus influente. Excluez-la : la conclusion change-t-elle ? Faut-il l’exclure ?
+5. Chargez le fichier `anscombe-4.csv` (chapitre 3) et ouvrez **Diagnostics**. Que signale l’application ?
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** L’observation n° 25 : distance de Cook `r nb(DA$cook[25], 2)`, levier `r nb(DA$levier[25], 3)`.
+
+**Étapes 2 et 3.** Voir le @tbl-avec-sans. Sans le n° 25, la pente estimée tombe de `r nb(A$z$beta)` à `r nb(B$z$beta)`, BF₁₀ de `r bfm(A$z$log_bf)` à `r bfm(B$z$log_bf)`. Le point exclu apparaît en croix sur le nuage.
+
+**Étape 4.** Le n° `r i15` (distance `r nb(DG$cook[i15], 2)`). Sans lui, BF₁₀ = `r bfm(R15$z$log_bf)` et P(β > 1) = `r pct(R15$z$p_util)` : le soutien devient fort. Il n’y a pourtant aucune raison de l’exclure ; on le mentionne.
+
+**Étape 5.** L’observation n° 8 a un levier égal à 1 : toute la pente repose sur elle.
+:::
+
+## Exercices
+
+**Exercice 1.** Une observation a un résidu standardisé de 3,2 mais un levier très faible (elle est au milieu des *x*). Est-elle influente ?
+
+**Exercice 2.** Une observation a un levier de 0,4 mais se trouve exactement sur la droite. Est-elle influente ? Est-elle utile ?
+
+**Exercice 3.** Le chercheur du scénario « Un point qui pèse lourd » écrit : « Nous avons retiré une valeur aberrante ; la pente n’est pas significative. » Qu’est-ce qui manque ?
+
+**Exercice 4.** Pourquoi l’a priori bayésien ne protège-t-il pas contre un point influent ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. Peu : avec un faible levier, elle déplace la droite vers le haut sans en changer beaucoup la pente. Sa distance de Cook reste modérée. Elle peut toutefois signaler une erreur ou une valeur hors population.
+2. Elle n’est pas influente : la retirer ne changerait presque pas la droite. Elle est même utile : un levier élevé apporte beaucoup d’information sur la pente, et elle confirme la droite des autres.
+3. La raison de fond de l’exclusion, décidée indépendamment du résultat ; l’analyse avec l’observation (*p* = `r nb(A$m$p, 3)`, BF₁₀ = `r bfm(A$z$log_bf)`) ; et la conclusion que le résultat dépend d’une seule personne.
+4. L’a priori porte sur la pente, pas sur les observations. Le modèle suppose que chaque écart à la droite est normal ; un point extrême est donc pris au sérieux, comme dans les moindres carrés. Seul un modèle aux erreurs plus tolérantes (robuste) lui donnerait moins de poids.
+:::
+
+::: {.callout-important title="À retenir"}
+1. Les résidus d’un bon modèle forment une bande horizontale sans motif.
+2. Le levier mesure l’éloignement en *x* ; la distance de Cook combine levier et résidu.
+3. Une distance de Cook supérieure à 1 signale une observation qui, seule, déplace la droite.
+4. On vérifie une observation influente, on ne l’exclut qu’avec une raison de fond, et on rapporte les deux analyses.
+5. L’analyse bayésienne repose sur le même modèle que les moindres carrés : les diagnostics s’y appliquent aussi.
+:::
+
+## Quiz
+
+1. Le levier d’une observation dépend :
+   a) de son *x* seulement ; b) de son *y* seulement ; c) de son résidu.
+2. Une distance de Cook de 2,4 signifie :
+   a) un résidu de 2,4 ; b) une observation qui, seule, déplace nettement la droite ; c) une erreur de saisie.
+3. Un graphique des résidus en entonnoir suggère :
+   a) une variance non constante ; b) une relation linéaire parfaite ; c) un levier égal à 1.
+4. Exclure une observation influente légitime est acceptable si :
+   a) le résultat devient significatif ; b) on rapporte aussi l’analyse avec elle et on justifie ; c) jamais, en aucun cas.
+5. Dans l’application, **Exclure une observation** agit :
+   a) seulement sur les diagnostics ; b) sur toutes les analyses ; c) seulement sur le nuage.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **a.**
+2. **b.**
+3. **a.**
+4. **b.** L’exclusion se justifie par une raison de fond, et le lecteur doit voir les deux analyses.
+5. **b.**
+:::

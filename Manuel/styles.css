@@ -1,0 +1,18 @@
+.couverture-intro {
+  float: right;
+  width: 240px;
+  max-width: 38%;
+  height: auto;
+  margin: 0 0 1rem 1.5rem;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.18);
+}
+
+@media (max-width: 600px) {
+  .couverture-intro {
+    float: none;
+    display: block;
+    width: 220px;
+    max-width: 80%;
+    margin: 0 auto 1.5rem;
+  }
+}

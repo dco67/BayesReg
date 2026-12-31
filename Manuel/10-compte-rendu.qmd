@@ -1,0 +1,136 @@
+# Rédiger un compte rendu {#sec-compte-rendu}
+
+```{r}
+#| include: false
+source("_common.R")
+RB <- robustesse(ST)
+NU <- analyser("nulle"); NT <- analyser("nette"); PE <- analyser("petit")
+rbr <- function(a) exp(range(robustesse(a$st)$log_bf))
+RNU <- rbr(NU); RNT <- rbr(NT); RPE <- rbr(PE)
+i15 <- which.max(diagnostics(REF$x, REF$y)$cook); S15 <- analyser("modeste", sans = i15)
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. énumérer les éléments d’un compte rendu complet d’une régression simple bayésienne ;
+2. rédiger un compte rendu pour un résultat peu concluant, une absence de lien pratique et un lien net ;
+3. repérer et corriger les formulations fautives les plus courantes.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Un bon compte rendu permet au lecteur de **refaire l’analyse** et de **juger la conclusion**. Il donne les données, le modèle et l’a priori, puis répond séparément aux trois questions (sens et taille, importance pratique, soutien relatif), et dit ce qui change si l’on fait d’autres choix raisonnables, y compris le sort d’une observation influente.
+:::
+
+## Ce qu’il faut rapporter
+
+| Élément | Exemple pour le cas de référence |
+|:--|:--|
+| Plan d’étude et données | 30 étudiants ; heures d’étude (*M* = 7,46, *ÉT* = 2,82) et score (*M* = 68,58, *ÉT* = 9,51) ; données observationnelles. |
+| Modèle | Régression linéaire simple, erreurs normales de variance constante ; diagnostics examinés. |
+| A priori | Cauchy(0 ; 0,354) sur la pente standardisée (valeur par défaut de JASP et BayesFactor), justifié par les corrélations habituelles du domaine. |
+| Estimation | Pente a posteriori et intervalle crédible, en unités de *y* par unité de *x* ; R² a posteriori. |
+| Importance pratique | Pente utile ou ROPE fixées d’avance, et leur probabilité. |
+| Comparaison des modèles | BF₁₀ (et éventuellement BF₊₀ si l’hypothèse était orientée), avec son étiquette. |
+| Sensibilité | Plage de BF₁₀ sur la courbe de robustesse ; effet des observations influentes. |
+| Logiciel | BayesReg (version du 5 novembre 2026), ou BayesFactor/JASP. |
+
+: Contenu d’un compte rendu {#tbl-contenu}
+
+## Trois exemples
+
+### Un résultat peu concluant : le cas de référence
+
+> Pour 30 étudiants, nous avons régressé le score à l’examen final (*M* = `r nb(ST$my)`, *ÉT* = `r nb(ST$sy)`) sur le nombre d’heures d’étude par semaine (*M* = `r nb(ST$mx)`, *ÉT* = `r nb(ST$sx)`). Nous avons utilisé une régression bayésienne avec un a priori de Cauchy d’échelle 0,354 sur la pente standardisée [@rouder2012]. Sous l’hypothèse d’un lien, la pente estimée est de `r nb(RES$beta)` point par heure (intervalle crédible à 95 % : `r intervalle(RES$ic)`), et la probabilité d’une pente positive est de `r pct(RES$p_pos)`. La probabilité que la pente dépasse le gain jugé utile de 1 point par heure n’est toutefois que de `r pct(RES$p_util)`. Le facteur de Bayes n’apporte qu’un soutien anecdotique à l’existence d’un lien (BF₁₀ = `r bfm(RES$log_bf)`, entre `r fmt_bf(min(RB$log_bf))` et `r fmt_bf(max(RB$log_bf))` pour des échelles de 0,05 à 1), bien que la pente des moindres carrés soit significative (*b* = `r nb(OLS$b)`, *t*(`r OLS$ddl`) = `r nb(OLS$t)`, *p* = `r nb(OLS$p, 3)`). Un étudiant ayant très peu étudié et obtenu un score élevé affaiblit le lien : sans lui, BF₁₀ = `r bfm(S15$z$log_bf)` ; rien ne justifie toutefois de l’exclure. Ces données observationnelles suggèrent une association positive, d’ampleur incertaine ; une étude plus grande serait nécessaire pour savoir si elle atteint un gain utile.
+
+### Une absence de lien pratique : la grande enquête
+
+> Auprès de 150 étudiants, le temps passé à relire ses notes n’est presque pas associé au score à l’examen (*r* = `r nb(NU$st$r)`). Avec un a priori de Cauchy d’échelle 0,354 sur la pente standardisée, la pente estimée est de `r nb(NU$z$beta)` point par heure (intervalle crédible à 95 % : `r intervalle(NU$z$ic)`). Cet intervalle se situe entièrement dans la région d’équivalence de ±1 point par heure fixée avant l’étude ; la probabilité a posteriori de cette région dépasse 99,9 %. Le facteur de Bayes soutient modérément l’absence de lien (BF₀₁ = `r bfm(-NU$z$log_bf)`) ; ce soutien augmente avec des échelles plus larges et ne s’efface que pour des échelles très petites (BF₀₁ entre `r nb(1 / RNU[2], 2)` et `r nb(1 / RNU[1], 1)`). Le temps de relecture n’est pas associé, en pratique, au score à l’examen.
+
+### Un lien net : le second cours
+
+> Pour 40 étudiants, la pente estimée du score sur les heures d’étude est de `r nb(NT$z$beta)` points par heure (intervalle crédible à 95 % : `r intervalle(NT$z$ic)` ; R² a posteriori `r nb(NT$z$r2)`, `r intervalle(NT$z$ic_r2)`), avec un a priori de Cauchy d’échelle 0,354 sur la pente standardisée. Les données soutiennent très fortement l’existence d’un lien (BF₁₀ = `r bfm(NT$z$log_bf)`) ; BF₁₀ dépasse `r fmt_bf(log(RNT[1]))` pour toutes les échelles de 0,05 à 1. La probabilité que la pente dépasse le gain utile de 1 point par heure est de `r pct(NT$z$p_util)`. L’observation la plus influente (distance de Cook `r nb(max(diagnostics(NT$x, NT$y)$cook), 2)`) ne change pas la conclusion. Faute d’assignation aléatoire du temps d’étude, ce lien ne peut être interprété comme un effet causal.
+
+## Formulations à éviter
+
+| À éviter | Pourquoi | À écrire |
+|:--|:--|:--|
+| « La pente est significative, donc le lien est démontré. » | *p* ne mesure pas la force de la preuve. | « *p* = 0,035, mais BF₁₀ = 2,05 : soutien anecdotique. » |
+| « *p* = 0,30 : il n’y a pas de lien. » | Un non-rejet ne prouve pas l’absence de lien. | Un intervalle dans la ROPE ou BF₀₁, s’ils le permettent. |
+| « Il y a 96,8 % de chances qu’un lien existe. » | P(β > 0) se calcule sous H₁ : elle suppose un lien. | « Si un lien existe, il est positif avec une probabilité de 96,8 %. » |
+| « BF₁₀ = 2, donc H₁ est deux fois plus probable. » | C’est un rapport de prédictions ; la probabilité de H₁ dépend aussi de P(H₁). | « Les données sont deux fois plus probables sous H₁. » |
+| « Chaque heure d’étude fait gagner 1 point. » | Données observationnelles ; et la pente porte sur des moyennes. | « Le score moyen augmente d’environ 1 point par heure d’étude. » |
+| « Nous avons retiré une valeur aberrante. » | Sans raison de fond, c’est une manipulation possible. | La raison, et les deux analyses. |
+
+: Formulations fautives et corrections {#tbl-eviter}
+
+## Relire sa conclusion
+
+- Les trois questions reçoivent-elles trois réponses distinctes ?
+- Les probabilités sur la pente sont-elles dites « sous H₁ » ou « si un lien existe » ?
+- La pente est-elle exprimée dans les unités du problème, avec son intervalle ?
+- L’a priori, la pente utile et toute exclusion sont-ils justifiés, et fixés d’avance ?
+- La sensibilité (échelle *r*, observations influentes) est-elle rapportée ?
+- Le vocabulaire causal est-il justifié par le plan d’étude ?
+
+::: {.callout-note title="🖥️ Dans l’application"}
+Tous les nombres d’un compte rendu se trouvent dans l’application : le bilan de **Analyse > Résultats** (pente, intervalle, probabilités, BF₁₀, P(H₁ | données)), la pente standardisée, R² et σ sous le graphique, BF₊₀ et la robustesse dans **Analyse > Facteur de Bayes**, les moindres carrés dans **Analyse > Comparaison aux MCO**, les observations influentes dans **Diagnostics**.
+
+L’onglet **Compte rendu** rassemble ces nombres en un paragraphe qui suit les réglages en cours (@fig-app-compte-rendu). Les cases **Inclure** ajoutent ou retirent les probabilités des modèles, le R² a posteriori, la robustesse selon *r*, BF₊₀ et les moindres carrés ; **Copier le paragraphe** le place dans le presse-papiers, avec l’italique. Une exclusion d’observation y est mentionnée automatiquement. Ce paragraphe est un point de départ : il ne connaît ni le plan d’étude, ni les raisons du choix de *r* et de la pente utile, ni le rôle des observations influentes.
+:::
+
+![L’onglet **Compte rendu**, cas de référence](images/app-compte-rendu.png){#fig-app-compte-rendu}
+
+## Atelier guidé dans l’application {#sec-atelier-10}
+
+Rédigez un compte rendu complet pour le scénario **Un petit échantillon**, en suivant le @tbl-contenu. La pente utile est de 1 point par heure. Examinez les diagnostics. Comparez ensuite votre texte au paragraphe de l’onglet **Compte rendu** : qu’avez-vous ajouté que l’application ne pouvait pas savoir ?
+
+::: {.callout-tip collapse="true" title="Un compte rendu possible"}
+> Un tuteur a interrogé 8 étudiants sur leurs heures d’étude par semaine (*M* = `r nb(PE$st$mx)`, *ÉT* = `r nb(PE$st$sx)`) et leur score à l’examen (*M* = `r nb(PE$st$my)`, *ÉT* = `r nb(PE$st$sy)`). Avec un a priori de Cauchy d’échelle 0,354 sur la pente standardisée, la pente estimée est de `r nb(PE$z$beta)` point par heure, avec un intervalle crédible à 95 % très large, `r intervalle(PE$z$ic)`, qui va d’une pente négative à plusieurs points par heure. La probabilité d’une pente utile (plus de 1 point par heure) est de `r pct(PE$z$p_util)`, celle d’une pente pratiquement nulle de `r pct(PE$z$p_rope)`. Le facteur de Bayes ne départage pas les modèles (BF₁₀ = `r bfm(PE$z$log_bf)`, entre `r fmt_bf(log(RPE[1]))` et `r fmt_bf(log(RPE[2]))` selon l’échelle) ; la pente des moindres carrés n’est pas significative (*p* = `r nb(PE$m$p, 3)`). Avec si peu d’observations, les diagnostics sont peu fiables. Ces données ne permettent aucune conclusion ; elles peuvent servir à planifier une étude d’au moins une centaine d’étudiants (chapitre 8).
+:::
+
+## Exercices
+
+**Exercice 1.** Corrigez : « L’intervalle crédible contient zéro, donc la pente n’est pas significative et il n’y a pas de lien. »
+
+**Exercice 2.** Corrigez : « BF₁₀ = 12 : la pente est grande. »
+
+**Exercice 3.** Quels éléments doivent figurer dans un compte rendu pour qu’un lecteur puisse refaire l’analyse ?
+
+**Exercice 4.** Corrigez : « Les étudiants devraient étudier une heure de plus pour gagner un point. »
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. « L’intervalle crédible contient zéro : une pente nulle reste plausible sous H₁, mais une pente positive modérée aussi. Le soutien relatif à l’absence de lien se lit dans BF₁₀. » La notion de « significatif » n’a pas de sens bayésien précis.
+2. « Les données sont 12 fois plus probables avec un lien que sans : soutien fort à l’existence d’un lien. » La taille de la pente se lit dans son estimation et son intervalle, pas dans BF₁₀.
+3. *n*, les moyennes et écarts-types de *x* et *y* et la corrélation (ou les données), le modèle, l’échelle *r* de l’a priori, et toute observation exclue.
+4. La pente décrit une association entre des moyennes, dans des données observationnelles. Elle ne dit pas ce qui arriverait si un étudiant étudiait davantage. Il faudrait écrire : « Le score moyen est d’environ 1 point plus élevé par heure d’étude ; une étude expérimentale serait nécessaire pour conclure à un effet. »
+:::
+
+::: {.callout-important title="À retenir"}
+1. Données, modèle, a priori, estimation, importance pratique, facteur de Bayes, sensibilité, logiciel : tout doit y être.
+2. Les trois questions reçoivent trois réponses distinctes ; la pente s’exprime dans les unités du problème.
+3. Les probabilités sur la pente sont « sous H₁ » ; BF₁₀ est un soutien relatif, pas une taille de pente.
+4. Les observations influentes et les exclusions font partie de la sensibilité.
+5. Le vocabulaire causal exige un plan d’étude qui le justifie.
+:::
+
+## Quiz
+
+1. Dans un compte rendu, l’échelle *r* de l’a priori :
+   a) peut être omise si c’est la valeur par défaut ; b) doit être indiquée, avec sa justification ; c) se choisit après l’analyse.
+2. « BF₁₀ = 0,5 » se rapporte correctement par :
+   a) « H₀ est deux fois plus probable » ; b) « les données sont deux fois plus probables sans lien qu’avec un lien » ; c) « la pente est nulle ».
+3. La probabilité d’une pente positive de 97 % doit être accompagnée de :
+   a) la précision « sous H₁ » ; b) la valeur *p* ; c) rien de plus.
+4. Une observation influente légitime :
+   a) se retire en silence ; b) se mentionne, avec l’analyse avec et sans elle ; c) n’a pas sa place dans un compte rendu.
+5. Avec des données observationnelles, on écrit :
+   a) « l’étude améliore le score » ; b) « le score moyen est plus élevé chez ceux qui étudient davantage » ; c) « l’étude cause un gain de 1 point ».
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **b.**
+3. **a.**
+4. **b.**
+5. **b.**
+:::

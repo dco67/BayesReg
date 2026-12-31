@@ -1,0 +1,216 @@
+# Bayes et les moindres carrés {#sec-mco-chap}
+
+```{r}
+#| include: false
+source("_common.R")
+cfg <- data.frame(beta = c(0, 0, 1, 1, 2), n = c(30, 150, 30, 100, 30))
+REP <- lapply(seq_len(nrow(cfg)), function(i) repeter_etudes(1000, cfg$n[i], cfg$beta[i], 10, 3, R_DEFAUT, G))
+bf_p <- function(p, n) { tc <- qt(1 - p / 2, n - 2); r <- tc / sqrt(tc^2 + n - 2); log_bf_reg(r^2, n, R_DEFAUT) }
+nn <- c(10, 20, 30, 50, 100, 200, 500, 1000, 2000)
+PB <- do.call(rbind, lapply(c(.05, .01, .001), function(p) data.frame(n = nn, bf = exp(vapply(nn, bf_p, numeric(1), p = p)), p = paste0("p = ", fmt_axe(p)))))
+SQ <- suivre_etude(200, 0, 10, 3, R_DEFAUT, G)
+PL <- planifier(unique(round(seq(10, 200, length.out = 12))), 1.5, 10, 3, R_DEFAUT, 6, 500L, G)
+pn <- function(col, cible = .8) { i <- which(PL[[col]] >= cible)[1]; if (is.na(i)) NA else PL$n[i] }
+S0 <- sequentiel(500L, 10, 200, 5, 0, 10, 3, R_DEFAUT, 6, G); S1 <- sequentiel(500L, 10, 200, 5, 1.5, 10, 3, R_DEFAUT, 6, G)
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. comparer, sur une même étude, les moindres carrés et l’analyse bayésienne, et dire à quelle question chacun répond ;
+2. expliquer pourquoi une valeur *p* de 0,05 peut correspondre à un soutien faible, voire à un soutien à l’absence de lien ;
+3. décrire le comportement de *p* et de BF₁₀ sur des études répétées, avec et sans lien ;
+4. planifier l’effectif d’une étude analysée par facteur de Bayes ;
+5. reconnaître le danger de regarder les données trop souvent, et ce qu’une règle d’arrêt fixée d’avance change.
+:::
+
+::: {.callout-important title="Idée centrale"}
+La valeur *p* mesure la surprise des données **si la pente était nulle** ; elle ne peut pas soutenir l’absence de lien. Le facteur de Bayes compare les prédictions de H₀ et de H₁ et peut soutenir l’un ou l’autre. Sur des études répétées, *p* < 0,05 arrive dans 5 % des cas quand il n’y a pas de lien, quel que soit l’effectif ; le facteur de Bayes, lui, accumule des preuves en faveur de l’absence de lien à mesure que l’effectif grandit.
+:::
+
+## Une étude, deux analyses {#sec-deux-analyses}
+
+Pour le cas de référence, les deux analyses répondent ainsi aux mêmes questions (@tbl-deux) :
+
+```{r}
+#| label: tbl-deux
+#| tbl-cap: "Cas de référence : les réponses des moindres carrés et de l’analyse bayésienne (r = 0,354, pente utile de 1)."
+knitr::kable(data.frame(Question = c("Quelle pente estime-t-on ?", "Quelle est la précision ?", "Que dit l’analyse sur une pente nulle ?",
+    "La pente est-elle positive ?", "Dépasse-t-elle 1 point par heure ?", "Est-elle dans la ROPE de ±1 ?", "Quelle part de variance ?"),
+  `Moindres carrés` = c(fmt(OLS$b, 3), paste("IC à 95 %", intervalle(OLS$ic)), paste0("p = ", fmt(OLS$p, 3), " : rejet"),
+    "Signe de b seulement", "Question hors du test", "Exigerait un test d’équivalence", paste0("R² = ", fmt(OLS$R2, 3))),
+  `Analyse bayésienne` = c(fmt(RES$beta, 3), paste("Intervalle crédible", intervalle(RES$ic)), paste0("BF₁₀ = ", bfm(RES$log_bf), " (anecdotique)"),
+    paste(pct(RES$p_pos), "sous H₁"), paste(pct(RES$p_util), "sous H₁"), paste(pct(RES$p_rope), "sous H₁"), paste("R² :", fmt(RES$r2, 3), intervalle(RES$ic_r2, 3))),
+  check.names = FALSE), align = "lll")
+```
+
+Les deux analyses ne se contredisent pas : elles répondent à des questions différentes. Les moindres carrés disent que, si la pente était nulle, une pente observée aussi forte serait rare (*p* = `r nb(OLS$p, 3)`). L’analyse bayésienne ajoute que H₁ ne prédisait pas ces données beaucoup mieux (BF₁₀ = `r bfm(RES$log_bf)`), et répond directement aux questions de sens et d’importance pratique.
+
+![**Analyse > Comparaison aux MCO**, cas de référence](images/app-mco.png){#fig-app-mco}
+
+::: {.callout-note title="Deux intervalles, deux lectures"}
+L’intervalle de confiance `r intervalle(OLS$ic)` provient d’une **procédure** qui, appliquée à de nombreuses études, couvrirait la vraie pente dans 95 % des cas ; il ne dit pas que cette pente-ci a 95 % de chances d’y être. L’intervalle crédible `r intervalle(RES$ic)` le dit, sous H₁ et compte tenu de l’a priori. Avec des données informatives, les deux se rapprochent ; avec 30 observations, l’intervalle crédible est un peu plus étroit et rapproché de zéro.
+:::
+
+## Même valeur p, autre facteur de Bayes
+
+Une même valeur *p* ne correspond pas à un même soutien : tout dépend de l’effectif (@fig-pbf). Avec 30 observations, une pente tout juste significative (*p* = 0,05) donne BF₁₀ ≈ `r nb(PB$bf[PB$p == "p = 0,05" & PB$n == 30], 2)`, un soutien anecdotique. Avec 1 000 observations, la même valeur *p* donne BF₁₀ ≈ `r nb(PB$bf[PB$p == "p = 0,05" & PB$n == 1000], 2)` : elle **soutient l’absence de lien**. Une très grande étude détecte une pente minuscule, si minuscule qu’une pente nulle prédit presque aussi bien les données que H₁.
+
+```{r}
+#| label: fig-pbf
+#| fig-cap: "BF₁₀ correspondant à une valeur p donnée, selon le nombre d’observations (r = 0,354). Échelles logarithmiques."
+#| fig-height: 3.2
+ggplot(PB, aes(n, bf, colour = p)) + geom_hline(yintercept = c(1/3, 1, 3), linetype = c(3, 1, 3), colour = "grey60") + geom_line(linewidth = 1) + geom_point() +
+  scale_x_log10(breaks = nn, labels = fmt_axe) + scale_y_log10(breaks = c(1/3, 1, 3, 10, 30, 100), labels = c("1/3", "1", "3", "10", "30", "100")) +
+  scale_colour_manual(values = c(COUL$seuil, COUL$ic, COUL$post), name = NULL) + labs(x = "Nombre d’observations (échelle log)", y = "BF₁₀ (échelle log)")
+```
+
+## Répéter l’étude {#sec-repeter}
+
+Une seule étude ne montre pas comment se comportent les deux méthodes. Simulons, pour chaque situation, 1 000 études (σ = 10, écart-type des heures 3, *r* = 0,354, graine 2026) et comptons les conclusions (@tbl-repeter).
+
+```{r}
+#| label: tbl-repeter
+#| tbl-cap: "Sur 1 000 études simulées par ligne : proportion des conclusions selon la pente réelle et l’effectif."
+knitr::kable(data.frame(`Pente réelle β` = paste0(fmt_axe(cfg$beta), " (θ = ", fmt(cfg$beta * 3 / 10), ")"), n = cfg$n,
+  `p < 0,05` = sapply(REP, function(m) pct(mean(m[, "p"] < .05))), `BF₁₀ > 3` = sapply(REP, function(m) pct(mean(exp(m[, "log_bf"]) > 3))),
+  `BF₁₀ < 1/3` = sapply(REP, function(m) pct(mean(exp(m[, "log_bf"]) < 1/3))),
+  `Entre 1/3 et 3` = sapply(REP, function(m) { b <- exp(m[, "log_bf"]); pct(mean(b >= 1/3 & b <= 3)) }), check.names = FALSE), align = "lrrrrr")
+```
+
+**Sans lien** (β = 0), la proportion de *p* < 0,05 reste voisine de 5 % avec 30 comme avec 150 observations : c’est sa définition (@fig-app-repeter). Une étude ne peut jamais « confirmer » l’absence de lien par une valeur *p*. Le facteur de Bayes, lui, ne soutient jamais H₀ avec 30 observations (on a vu au chapitre 5 que BF₁₀ ne peut pas y descendre sous 0,34), mais il la soutient au moins modérément dans `r pct(mean(exp(REP[[2]][, "log_bf"]) < 1/3))` des études de 150 observations. Il se trompe rarement en faveur de H₁ (environ 2 %).
+
+**Avec un lien**, la proportion de *p* < 0,05 est la **puissance** du test ; celle de BF₁₀ > 3 en est l’analogue bayésien. Avec une pente de 1 point par heure et 30 étudiants, les deux sont faibles : l’étude est trop petite. Le facteur de Bayes a alors une troisième réponse, que la valeur *p* n’a pas : **« pas assez de données »** (BF₁₀ entre 1/3 et 3).
+
+![**Simulations > Répéter l’étude** sans lien : 1 000 études de 30 observations (graine 2026)](images/app-repeter.png){#fig-app-repeter}
+
+## Planifier l’effectif {#sec-planifier}
+
+Combien d’étudiants faut-il ? Avec les moindres carrés, on calcule la **puissance**. L’équivalent bayésien fixe un **critère** *k* avant l’étude : on veut BF₁₀ > *k* si la pente prévue existe, et BF₁₀ < 1/*k* si elle est nulle. Pour chaque effectif, on simule des études sous les deux hypothèses et on compte celles qui atteignent le critère [@schonbrodt2017].
+
+```{r}
+#| label: fig-planifier
+#| fig-cap: "Proportion des 500 études simulées qui atteignent le critère, selon l’effectif (pente prévue 1,5, σ = 10, écart-type des heures 3, donc θ = 0,45 ; k = 6 ; r = 0,354 ; graine 2026). Pointillés : 80 %."
+#| fig-height: 3.4
+dd <- rbind(data.frame(n = PL$n, v = PL$h1, c = "BF₁₀ > 6 si β = 1,5"), data.frame(n = PL$n, v = PL$h0, c = "BF₁₀ < 1/6 si β = 0"),
+  data.frame(n = PL$n, v = PL$puissance, c = "p < 0,05 si β = 1,5 (puissance)"))
+dd$c <- factor(dd$c, levels = unique(dd$c))
+ggplot(dd, aes(n, v, colour = c, linetype = c)) + geom_hline(yintercept = .8, colour = "grey55", linetype = 3) + geom_line(linewidth = 1) + geom_point(size = 1.8) +
+  scale_colour_manual(values = c(COUL$post, COUL$pred, "grey35"), name = NULL) + scale_linetype_manual(values = c(1, 1, 2), name = NULL) +
+  scale_y_continuous(labels = function(x) paste0(fmt_axe(100 * x), " %"), limits = c(0, 1)) + labs(x = "Nombre d’observations", y = "Proportion des études") +
+  guides(colour = guide_legend(nrow = 2))
+```
+
+Pour une pente de 1,5 point par heure (θ = 0,45, une corrélation d’environ 0,4), il faut environ `r pn("puissance")` observations pour une puissance de 80 %, et environ `r pn("h1")` pour que BF₁₀ dépasse 6 dans 80 % des études (@fig-planifier) : exiger un soutien de 6 contre 1 est plus strict que *p* < 0,05. Soutenir l’absence de lien demande beaucoup plus : à 200 observations, BF₁₀ < 1/6 n’est atteint que dans `r pct(tail(PL$h0, 1))` des études sans lien. C’est l’asymétrie vue au chapitre 5.
+
+Un plan séquentiel évite de choisir un seul effectif : on s’arrête dès que l’un des deux critères est atteint.
+
+![**Simulations > Planifier l’effectif** : pente prévue de 1,5, k = 6 (graine 2026)](images/app-planifier.png){#fig-app-planifier}
+
+## Regarder les données trop souvent {#sec-arret-optionnel}
+
+Dans la pratique, on est tenté d’analyser les données au fur et à mesure et de s’arrêter dès qu’un résultat semble net. Le sous-onglet **Simulations > Au fil des participants** suit une étude simulée sans lien (β = 0), une observation à la fois (@fig-suivre).
+
+```{r}
+#| label: fig-suivre
+#| fig-cap: "Une étude suivie observation par observation, sans lien réel (graine 2026). À gauche, BF₁₀ (échelle logarithmique, bande grise entre 1/3 et 3) ; à droite, la valeur p (tirets : 0,05)."
+#| fig-height: 3.2
+d1 <- data.frame(n = SQ$n, v = exp(SQ$log_bf)); d2 <- data.frame(n = SQ$n, v = SQ$p)
+g1 <- ggplot(d1, aes(n, v)) + annotate("rect", xmin = -Inf, xmax = Inf, ymin = 1/3, ymax = 3, fill = "grey92") + geom_hline(yintercept = 1, colour = "grey50") +
+  geom_line(colour = COUL$post, linewidth = .9) + scale_y_log10(breaks = c(1/10, 1/3, 1, 3, 10), labels = c("1/10", "1/3", "1", "3", "10")) + labs(x = "Observations", y = "BF₁₀")
+g2 <- ggplot(d2, aes(n, v)) + geom_hline(yintercept = .05, colour = COUL$seuil, linetype = 2) + geom_line(colour = COUL$pred, linewidth = .9) +
+  scale_y_continuous(labels = fmt_axe, limits = c(0, 1)) + labs(x = "Observations", y = "Valeur p")
+gridExtra::grid.arrange(g1, g2, ncol = 2)
+```
+
+Dans cette étude, *p* passe sous 0,05 dès `r SQ$n[which(SQ$p < .05)[1]]` observations, alors qu’il n’y a aucun lien. BF₁₀ ne dépasse jamais 3 ; il descend sous 1/3 à partir de *n* = `r SQ$n[which(exp(SQ$log_bf) < 1/3)[1]]` et termine à `r fmt_bf(tail(SQ$log_bf, 1))`. La valeur *p*, elle, continue d’errer entre 0 et 1.
+
+## Une règle d’arrêt pour le facteur de Bayes {#sec-regle-arret}
+
+Comparons deux règles sur les **mêmes** études simulées. Chacune commence à 10 observations, regarde les données toutes les 5 observations et s’arrête au plus tard à 200. La règle fréquentiste s’arrête dès que *p* < 0,05 ; la règle bayésienne, dès que BF₁₀ > 6 ou BF₁₀ < 1/6 (@tbl-regle).
+
+```{r}
+#| label: tbl-regle
+#| tbl-cap: "Deux règles d’arrêt sur 500 études séquentielles (de 10 à 200 observations, regard toutes les 5, σ = 10, écart-type des heures 3, r = 0,354, graine 2026)."
+lg <- function(tb, d) data.frame(`Pente réelle` = d, `p < 0,05` = pct(mean(tb$p_arret)), `BF₁₀ > 6` = pct(mean(tb$dec_bf == "H1")),
+  `BF₁₀ < 1/6` = pct(mean(tb$dec_bf == "H0")), `Aucun seuil` = pct(mean(tb$dec_bf == "aucune")), `n moyen (règle BF)` = fmt(mean(tb$n_bf), 1), check.names = FALSE)
+knitr::kable(rbind(lg(S0, "β = 0"), lg(S1, "β = 1,5 (θ = 0,45)")), align = "lrrrrr")
+```
+
+Sans lien, la règle « *p* < 0,05 » conclut à tort à une pente dans `r pct(mean(S0$p_arret))` des études : regarder souvent fait plus que quintupler le taux d’erreur annoncé. La règle bayésienne ne se trompe dans ce sens que dans `r pct(mean(S0$dec_bf == "H1"))` des cas, et soutient l’absence de lien dans `r pct(mean(S0$dec_bf == "H0"))` des études ; les autres atteignent 200 observations sans trancher. Avec une pente de 1,5, elle la détecte dans `r pct(mean(S1$dec_bf == "H1"))` des études, en moyenne avec `r fmt(mean(S1$n_bf[S1$dec_bf == "H1"]), 0)` observations : bien moins que les `r pn("h1")` d’un plan à effectif fixe (@fig-planifier). Les études arrêtées tôt surestiment souvent la pente : c’est le prix de l’arrêt précoce.
+
+::: {.callout-note title="Ce que dit la littérature"}
+Le facteur de Bayes garde son sens quelle que soit la règle d’arrêt : il décrit toujours le soutien relatif apporté par les données observées [@rouder2014]. Mais les **taux d’erreur** d’une stratégie séquentielle dépendent du seuil, de l’effectif minimal et de l’effectif maximal. Les plans séquentiels bayésiens recommandés fixent ces trois valeurs d’avance [@schonbrodt2017].
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- **Analyse > Comparaison aux MCO** : la pente, son erreur type, *t*, *p* et R², puis le tableau comparatif des deux analyses (@fig-app-mco).
+- L’onglet **Simulations** porte sur des études imaginaires, tirées de populations que vous fixez : il ne dépend pas des données chargées, seulement de l’échelle *r*.
+- **Simulations > Répéter l’étude** : réglez la pente réelle, σ, l’écart-type de *x*, *n*, le nombre d’études et la graine, puis cliquez sur **Simuler**.
+- **Simulations > Planifier l’effectif** : réglez la pente prévue, σ, l’écart-type de *x*, le critère *k*, le *n* maximal, le nombre d’études et la graine ; le curseur **Proportion visée** fixe la ligne pointillée (@fig-app-planifier).
+- **Simulations > Au fil des participants** : une étude suivie, puis **Plusieurs études avec une règle d’arrêt**, avec un *n* minimal, un pas et un critère *k*.
+:::
+
+## Atelier guidé dans l’application {#sec-atelier-8}
+
+1. Chargez le cas de référence et ouvrez **Analyse > Comparaison aux MCO**. Comparez l’intervalle de confiance et l’intervalle crédible.
+2. Dans **Simulations > Répéter l’étude**, simulez 1 000 études avec β = 0, σ = 10, écart-type de *x* = 3, *n* = 30, graine 2026. Notez les quatre proportions. Recommencez avec *n* = 150.
+3. Gardez *n* = 30 et passez à β = 1, puis à β = 2. Que deviennent les proportions ?
+4. Dans **Simulations > Planifier l’effectif**, gardez les valeurs proposées (β = 1,5, σ = 10, écart-type de *x* = 3, *k* = 6, *n* maximal 200, 500 études, graine 2026). Combien d’observations pour BF₁₀ > 6 dans 80 % des études ? Pour une puissance de 80 % ?
+5. Dans **Simulations > Au fil des participants**, suivez une étude avec β = 0, σ = 10, *n* maximal 200, graine 2026. Puis, sous **Plusieurs études avec une règle d’arrêt**, simulez 500 études avec *n* minimal 10, pas 5, *k* = 6. Recommencez avec β = 1,5.
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** Confiance `r intervalle(OLS$ic)`, crédible `r intervalle(RES$ic)`.
+
+**Étapes 2 et 3.** Voir le @tbl-repeter (mêmes réglages, graine 2026).
+
+**Étape 4.** Environ `r pn("h1")` observations pour BF₁₀ > 6, environ `r pn("puissance")` pour la puissance (@fig-planifier).
+
+**Étape 5.** *p* passe sous 0,05 à *n* = `r SQ$n[which(SQ$p < .05)[1]]` ; BF₁₀ termine à `r fmt_bf(tail(SQ$log_bf, 1))`. Pour les règles d’arrêt, voir le @tbl-regle.
+:::
+
+## Exercices
+
+**Exercice 1.** Une étude rapporte *p* = 0,30 pour la pente et conclut : « Le temps d’étude n’a pas d’effet. » Qu’en pensez-vous ? Que faudrait-il rapporter ?
+
+**Exercice 2.** Pourquoi la proportion de *p* < 0,05 ne diminue-t-elle pas avec l’effectif quand il n’y a pas de lien ?
+
+**Exercice 3.** Une enquête de 2 000 étudiants trouve *p* = 0,03 pour la pente. Un collègue y voit une preuve de lien. Que lui répondez-vous ?
+
+**Exercice 4.** Proposez une règle d’arrêt séquentielle raisonnable pour une étude bayésienne de la pente.
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. Un non-rejet ne démontre pas l’absence de lien. Il faudrait un intervalle de la pente comparé à une région d’équivalence fixée d’avance, ou un facteur de Bayes en faveur de H₀, idéalement robuste à l’a priori.
+2. Sans lien, la valeur *p* est uniformément distribuée, quel que soit l’effectif : 5 % des études tombent sous 0,05 par construction.
+3. Avec 2 000 observations, *p* = 0,03 correspond à une corrélation d’environ 0,05 et à BF₁₀ ≈ `r fmt_bf(bf_p(.03, 2000))`, un soutien à l’absence de lien plutôt qu’à H₁. Mieux vaut rapporter l’intervalle de la pente et juger son importance pratique.
+4. Par exemple : au moins 20 observations, un regard toutes les 10, arrêt dès que BF₁₀ > 10 ou < 1/10, au plus 300 observations ; règle fixée et publiée avant l’étude.
+:::
+
+::: {.callout-important title="À retenir"}
+1. Les moindres carrés et l’analyse bayésienne répondent à des questions différentes ; leurs intervalles se ressemblent, leurs interprétations diffèrent.
+2. La valeur *p* ne soutient jamais l’absence de lien ; le facteur de Bayes le peut, avec assez de données.
+3. Une même valeur *p* correspond à un soutien d’autant plus faible que l’effectif est grand.
+4. On planifie une étude bayésienne en simulant la proportion d’études qui atteignent un critère *k*.
+5. Regarder trop souvent gonfle les erreurs ; fixez d’avance seuil, effectif minimal et effectif maximal.
+:::
+
+## Quiz
+
+1. Sans lien, la proportion d’études avec *p* < 0,05 :
+   a) diminue avec *n* ; b) reste voisine de 5 % ; c) augmente avec *n*.
+2. Avec 30 observations et sans lien, BF₁₀ < 1/3 :
+   a) est fréquent ; b) est impossible ; c) arrive dans 5 % des cas.
+3. *p* = 0,05 avec 1 000 observations correspond à :
+   a) un soutien fort à H₁ ; b) un soutien à l’absence de lien ; c) une preuve de lien.
+4. Planifier une étude bayésienne consiste à :
+   a) choisir *n* pour que *p* < 0,05 ; b) simuler la proportion d’études qui atteignent BF₁₀ > *k* ou < 1/*k* ; c) choisir *r* après les données.
+5. S’arrêter dès que *p* < 0,05, en regardant souvent :
+   a) garde le risque d’erreur à 5 % ; b) gonfle le risque de faux positif ; c) le réduit.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **b.** Le minimum possible est 0,34.
+3. **b.**
+4. **b.**
+5. **b.**
+:::

@@ -1,0 +1,195 @@
+# Le facteur de Bayes {#sec-facteur-bayes}
+
+```{r}
+#| include: false
+source("_common.R")
+NT <- analyser("nette"); NU <- analyser("nulle")
+n <- ST$n
+# Densité de la corrélation observée sous H0 et sous H1 (prédiction a priori) pour n = 30
+f0 <- function(r) (1 - r^2)^((n - 4) / 2) / beta(1 / 2, (n - 2) / 2)
+rg <- seq(-0.95, 0.95, length.out = 381)
+f1 <- f0(rg) * exp(vapply(rg^2, log_bf_reg, numeric(1), n = n, r = R_DEFAUT))
+nn <- c(5, 10, 20, 30, 50, 100, 200, 500, 1000, 2000)
+minbf <- data.frame(n = nn, bf = exp(vapply(nn, function(k) log_bf_reg(0, k, R_DEFAUT), numeric(1))))
+lindley <- exp(log_bf_reg(ST$R2, n, 10))
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. définir le facteur de Bayes comme un rapport de deux prédictions ;
+2. lire BF₁₀ comme un rapport de deux hauteurs de densité (Savage–Dickey) ;
+3. passer du facteur de Bayes aux probabilités des modèles ;
+4. calculer et interpréter un facteur orienté BF₊₀ ;
+5. expliquer pourquoi soutenir l’absence de lien demande beaucoup de données.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Chaque modèle prédit les données avant de les voir. H₀ prédit une corrélation observée proche de zéro ; H₁, qui admet des pentes variées, étale ses prédictions. Le facteur de Bayes BF₁₀ est le rapport de ces deux prédictions, évaluées aux données réellement observées : il dit lequel des deux modèles les a mieux prévues, et de combien.
+:::
+
+## Deux modèles, deux prédictions {#sec-deux-modeles}
+
+Avant de voir les données, H₀ et H₁ font chacun une **prédiction** sur ce que l’on va observer. Comme le facteur de Bayes ne dépend des données qu’à travers *n* et R² (chapitre 3), il suffit de regarder les prédictions des deux modèles sur la **corrélation observée** *r*, pour `r n` étudiants (@fig-predictions).
+
+```{r}
+#| label: fig-predictions
+#| fig-cap: "Ce que chaque modèle prédit pour la corrélation observée avec 30 observations. H₀ (β = 0) concentre ses prédictions près de 0 ; H₁ (a priori de Cauchy, r = 0,354) les étale. Le trait vertical marque la corrélation observée du cas de référence."
+#| fig-height: 3.4
+dd <- rbind(data.frame(r = rg, y = f0(rg), m = "H₀ : β = 0"), data.frame(r = rg, y = f1, m = "H₁ : a priori de Cauchy"))
+h0 <- f0(ST$r); h1 <- f0(ST$r) * exp(RES$log_bf)
+ggplot(dd, aes(r, y, colour = m, linetype = m)) + geom_line(linewidth = 1.1) + geom_vline(xintercept = ST$r, colour = "grey50") +
+  annotate("point", x = ST$r, y = c(h0, h1), colour = c(COUL$prior, COUL$post), size = 3) +
+  annotate("text", x = ST$r + .03, y = c(h0, h1), label = fmt(c(h0, h1), 3), hjust = 0, vjust = c(1.4, -.6), size = 3.6, colour = c(COUL$prior, COUL$post)) +
+  scale_colour_manual(values = c(COUL$prior, COUL$post), name = NULL) + scale_linetype_manual(values = c(2, 1), name = NULL) +
+  scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Corrélation observée r", y = "Densité prédite")
+```
+
+La corrélation observée vaut *r* = `r nb(ST$r, 3)`. À cet endroit, la prédiction de H₁ est `r nb(h1, 3)` et celle de H₀, `r nb(h0, 3)`. Leur rapport est le **facteur de Bayes** :
+
+$$\mathrm{BF}_{10} = \frac{p(\text{données} \mid H_1)}{p(\text{données} \mid H_0)} = \frac{`r nbm(h1, 3)`}{`r nbm(h0, 3)`} \approx `r nbm(exp(RES$log_bf))` .$$
+
+Les données sont environ deux fois plus probables sous H₁ que sous H₀. La @fig-predictions montre pourquoi ce n’est pas davantage : une corrélation de 0,39 avec 30 observations est assez surprenante sous H₀, mais H₁ n’y attribuait pas non plus une très forte probabilité, puisqu’il répartit ses prédictions entre des corrélations faibles, moyennes et fortes, positives et négatives.
+
+Le facteur de Bayes se combine avec les probabilités a priori des modèles pour donner leurs probabilités a posteriori :
+
+$$\frac{P(H_1 \mid \text{données})}{P(H_0 \mid \text{données})} = \mathrm{BF}_{10} \times \frac{P(H_1)}{P(H_0)} .$$
+
+```{r}
+#| label: tbl-modeles
+#| tbl-cap: "Cas de référence : probabilité a posteriori de H₁ selon la probabilité a priori (BF₁₀ = 2,05)."
+ph <- c(.2, .5, .8)
+knitr::kable(data.frame(`P(H₁) a priori` = fmt(ph, 1), `Cotes a priori` = fmt(ph / (1 - ph), 2), `Cotes a posteriori` = fmt(exp(RES$log_bf) * ph / (1 - ph), 2),
+  `P(H₁ | données)` = pct(prob_h1(RES$log_bf, ph)), check.names = FALSE), align = "rrrr")
+```
+
+Le facteur de Bayes ne dépend pas de la probabilité a priori : il mesure **ce que les données changent**. La probabilité a posteriori, elle, dépend aussi du point de départ (@tbl-modeles). C’est pourquoi on rapporte d’abord BF₁₀ : chaque lecteur peut y appliquer ses propres cotes a priori.
+
+## Savage–Dickey : BF₁₀ comme rapport de deux hauteurs {#sec-savage-dickey}
+
+Une autre lecture, souvent plus parlante, passe par la pente standardisée θ. H₀ est un cas particulier de H₁ : celui où θ = 0. Le **rapport de Savage–Dickey** [@wagenmakers2010] dit alors que
+
+$$\mathrm{BF}_{10} = \frac{p(\theta = 0 \mid H_1)}{p(\theta = 0 \mid \text{données}, H_1)} ,$$
+
+le rapport entre la hauteur de l’a priori en zéro et celle de l’a posteriori en zéro. Si les données rendent θ = 0 **moins plausible** qu’avant, la hauteur baisse et BF₁₀ > 1 ; si elles la rendent **plus plausible**, la hauteur monte et BF₁₀ < 1.
+
+Pour le cas de référence, l’a priori de Cauchy vaut `r nb(FIT$dens0_prior, 3)` en zéro, et l’a posteriori `r nb(FIT$dens0_post, 3)` : BF₁₀ = `r nb(FIT$dens0_prior, 3)` / `r nb(FIT$dens0_post, 3)` ≈ `r bfm(RES$log_bf)` (@fig-app-savage). Avec la pente nette, la hauteur a posteriori en zéro devient minuscule (`r fhaut(NT$f$dens0_post)`) et BF₁₀ = `r bfm(NT$z$log_bf)` (@fig-app-savage-net).
+
+![**Analyse > Facteur de Bayes**, cas de référence : les deux hauteurs et la lecture](images/app-savage.png){#fig-app-savage}
+
+![**Analyse > Facteur de Bayes**, pente nette : la hauteur a posteriori en 0 est presque nulle](images/app-savage-net.png){#fig-app-savage-net}
+
+Cette identité est valable parce que α et σ ont les mêmes a priori sous les deux modèles (chapitre 2). L’application calcule BF₁₀ exactement, par une intégrale sur *g* [@liang2008; @rouder2012], et en déduit la hauteur a posteriori en zéro ; le graphique sert à **voir** ce que le nombre résume.
+
+## Une échelle verbale, avec prudence {#sec-echelle-verbale}
+
+| BF₁₀ | Soutien à H₁ | BF₁₀ (soutien à H₀) |
+|:--|:--|:--|
+| 1 à 3 | anecdotique | 1/3 à 1 |
+| 3 à 10 | modéré | 1/10 à 1/3 |
+| 10 à 30 | fort | 1/30 à 1/10 |
+| 30 à 100 | très fort | 1/100 à 1/30 |
+| plus de 100 | extrême | moins de 1/100 |
+
+: Échelle de Jeffreys, adaptée par @lee2013 {#tbl-echelle}
+
+Ces étiquettes [@jeffreys1961; @lee2013] aident à communiquer, mais les frontières sont des conventions : BF₁₀ = 2,9 et BF₁₀ = 3,1 disent pratiquement la même chose. Rapportez toujours la valeur elle-même. Quand BF₁₀ < 1, on rapporte souvent son inverse, BF₀₁ = 1/BF₁₀ : pour l’enquête de 150 étudiants, BF₁₀ = `r bfm(NU$z$log_bf)`, soit BF₀₁ = `r bfm(-NU$z$log_bf)`, un soutien modéré à l’absence de lien.
+
+## Un facteur orienté : BF₊₀ {#sec-bf-oriente}
+
+H₁ admet des pentes positives comme négatives. Si l’équipe avait prédit **avant l’étude** que les scores augmenteraient avec le temps d’étude, l’hypothèse pertinente est **H₊ : β > 0**. Son facteur de Bayes s’obtient simplement :
+
+$$\mathrm{BF}_{+0} = \mathrm{BF}_{10} \times \frac{P(\beta > 0 \mid \text{données}, H_1)}{P(\beta > 0 \mid H_1)} = \mathrm{BF}_{10} \times \frac{P(\beta > 0 \mid \text{données}, H_1)}{0{,}5}.$$
+
+Pour le cas de référence : BF₊₀ = `r bfm(RES$log_bf)` × `r pct(RES$p_pos)` / 0,5 ≈ `r fmt_bf(RES$log_bfplus)`. Une prédiction orientée qui se réalise est récompensée : le soutien devient modéré. Mais choisir l’orientation **après** avoir vu le sens de la pente serait tricher : on doublerait presque le facteur de Bayes sans aucune information nouvelle.
+
+## Une asymétrie : soutenir l’absence de lien prend du temps
+
+Même si la corrélation observée était exactement nulle, BF₁₀ ne pourrait pas descendre très bas avec peu de données (@fig-minbf). Avec 30 observations, le meilleur soutien possible à H₀ est BF₁₀ = `r nb(minbf$bf[minbf$n == 30], 2)`, soit BF₀₁ ≈ `r nb(1 / minbf$bf[minbf$n == 30], 1)` : anecdotique. Il faut une quarantaine d’observations pour qu’une corrélation nulle donne un soutien modéré à H₀ (BF₁₀ < 1/3), et environ 500 pour un soutien fort (BF₁₀ < 1/10).
+
+```{r}
+#| label: fig-minbf
+#| fig-cap: "Le plus petit BF₁₀ possible (corrélation observée exactement nulle) selon le nombre d’observations, r = 0,354. Échelles logarithmiques ; tirets : BF₁₀ = 1/3 et 1/10."
+#| fig-height: 3
+ggplot(minbf, aes(n, bf)) + geom_hline(yintercept = c(1/3, 1/10), linetype = 2, colour = COUL$seuil) + geom_line(colour = COUL$post, linewidth = 1) + geom_point(colour = COUL$post) +
+  scale_x_log10(breaks = nn, labels = fmt_axe) + scale_y_log10(breaks = c(1/30, 1/10, 1/3, 1), labels = c("1/30", "1/10", "1/3", "1")) +
+  labs(x = "Nombre d’observations (échelle log)", y = "BF₁₀ minimal (échelle log)")
+```
+
+L’asymétrie a une raison simple. H₁ contient des pentes très proches de zéro, qui prédisent presque les mêmes données que H₀ ; seules beaucoup de données permettent de distinguer « exactement nulle » de « très petite ». À l’inverse, une pente forte se démarque vite de zéro. Le chapitre 8 en tire les conséquences pour planifier une étude.
+
+::: {.callout-warning title="Le paradoxe de Lindley"}
+Un a priori trop large aggrave cette asymétrie. Avec une échelle *r* = 10, qui juge plausibles des corrélations de 0,99, le cas de référence donnerait BF₁₀ = `r nb(lindley, 2)`, soit un soutien modéré à l’absence de lien, avec les mêmes données qui donnent *p* = `r nb(OLS$p, 3)`. Ce n’est pas une erreur de calcul : H₁ a misé sur des pentes énormes, et une pente modeste la contredit. C’est pourquoi l’a priori doit décrire des pentes **plausibles**, pas « n’importe quoi » (chapitre 2).
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- L’onglet **Analyse > Facteur de Bayes** trace l’a priori de Cauchy et l’a posteriori de la pente standardisée θ, marque les deux hauteurs en 0 et donne leur rapport (@fig-app-savage).
+- L’encadré qui suit donne BF₁₀ avec son étiquette, BF₀₁ et BF₊₀.
+- Dans **Analyse > Résultats**, la section **Probabilités des modèles** applique la formule des cotes avec la **Probabilité a priori de H₁** de la colonne de gauche.
+:::
+
+## Atelier guidé dans l’application {#sec-atelier-5}
+
+1. Chargez le cas de référence et ouvrez **Analyse > Facteur de Bayes**. Lisez les deux hauteurs en θ = 0 et vérifiez leur rapport.
+2. Calculez BF₊₀ à partir de BF₁₀ et de P(β > 0) lue dans **Analyse > Résultats**. Comparez à la valeur de l’application.
+3. Réglez la **Probabilité a priori de H₁** à 0,2, puis à 0,8. Que deviennent P(H₁ | données) et BF₁₀ ?
+4. Chargez **Une pente nette**, puis **Aucun lien utile ?**. Pour chacun, la hauteur a posteriori en 0 est-elle plus haute ou plus basse que l’a priori ? Que vaut BF₁₀ ?
+5. Choisissez **Personnalisée** avec *r* = 2 sur le cas de référence. Que devient BF₁₀ ? Pourquoi ?
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** `r nb(FIT$dens0_prior, 3)` / `r nb(FIT$dens0_post, 3)` ≈ `r bfm(RES$log_bf)`.
+
+**Étape 2.** `r bfm(RES$log_bf)` × `r nb(RES$p_pos, 3)` / 0,5 ≈ `r fmt_bf(RES$log_bfplus)`.
+
+**Étape 3.** Voir le @tbl-modeles. BF₁₀ ne change pas.
+
+**Étape 4.** Pente nette : hauteur a posteriori presque nulle, BF₁₀ = `r bfm(NT$z$log_bf)`. Enquête de 150 étudiants : hauteur a posteriori `r nb(NU$f$dens0_post, 2)`, plus haute que l’a priori, BF₁₀ = `r bfm(NU$z$log_bf)` (BF₀₁ = `r bfm(-NU$z$log_bf)`).
+
+**Étape 5.** BF₁₀ = `r fmt_bf(log_bf_reg(ST$R2, n, 2))` : l’a priori très large mise sur des liens très forts, que la pente modeste contredit. C’est le paradoxe de Lindley en action.
+:::
+
+## Exercices
+
+**Exercice 1.** Un article rapporte BF₁₀ = 0,25. Formulez la conclusion en une phrase, puis donnez BF₀₁.
+
+**Exercice 2.** Avec P(H₁) = 0,5 a priori et BF₁₀ = 9, que vaut P(H₁ | données) ?
+
+**Exercice 3.** Une étude de 25 participants trouve une corrélation de 0,02 et conclut « nous avons montré l’absence de lien ». Qu’en pensez-vous ?
+
+**Exercice 4.** Pourquoi BF₊₀ peut-il dépasser BF₁₀, mais jamais le doubler ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. « Les données sont quatre fois plus probables sans lien qu’avec un lien : soutien modéré à l’absence de lien. » BF₀₁ = 4.
+2. Cotes a posteriori = 9 × 1 = 9, donc P(H₁ | données) = 9/10 = 90 %.
+3. Avec 25 observations, même une corrélation nulle ne donne qu’un soutien anecdotique à H₀ (BF₀₁ ≈ `r nb(1 / exp(log_bf_reg(0.02^2, 25, R_DEFAUT)), 1)`, @fig-minbf). La conclusion est trop forte : il faudrait parler de données peu concluantes.
+4. BF₊₀ = BF₁₀ × P(β > 0 | données, H₁)/0,5. La probabilité a posteriori est au plus 1, donc le rapport est au plus 2 : BF₊₀ ≤ 2 BF₁₀. Le maximum est presque atteint quand toute la distribution a posteriori est positive.
+:::
+
+::: {.callout-important title="À retenir"}
+1. BF₁₀ est le rapport des prédictions de H₁ et de H₀, évaluées aux données observées.
+2. Savage–Dickey : BF₁₀ = hauteur de l’a priori en 0 / hauteur de l’a posteriori en 0.
+3. Cotes a posteriori = BF₁₀ × cotes a priori ; BF₁₀ ne dépend pas de P(H₁).
+4. BF₊₀ récompense une prédiction orientée, à condition qu’elle ait été faite avant l’étude.
+5. Soutenir l’absence de lien demande beaucoup de données ; un a priori trop large favorise H₀ à tort (paradoxe de Lindley).
+:::
+
+## Quiz
+
+1. BF₁₀ = 2,05 signifie que :
+   a) H₁ est deux fois plus probable que H₀ ; b) les données sont environ deux fois plus probables sous H₁ que sous H₀ ; c) la pente vaut 2,05.
+2. Si la hauteur a posteriori en θ = 0 dépasse la hauteur a priori :
+   a) BF₁₀ > 1 ; b) BF₁₀ < 1 ; c) BF₁₀ = 1.
+3. Avec 30 observations, le plus petit BF₁₀ possible est d’environ :
+   a) 0,01 ; b) 0,1 ; c) 0,34.
+4. BF₊₀ est légitime si :
+   a) le sens de la pente a été prédit avant l’étude ; b) la pente observée est positive ; c) BF₁₀ > 1.
+5. Changer P(H₁) a priori modifie :
+   a) BF₁₀ ; b) P(H₁ | données) ; c) les deux.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.** C’est P(H₁ | données) qui dit si H₁ est plus probable, et elle dépend aussi de P(H₁).
+2. **b.**
+3. **c.**
+4. **a.**
+5. **b.**
+:::

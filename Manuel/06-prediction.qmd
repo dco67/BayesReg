@@ -1,0 +1,165 @@
+# Prédire {#sec-prediction-chap}
+
+```{r}
+#| include: false
+source("_common.R")
+pr <- function(x0, fit = FIT, st = ST, niv = .95) { a <- (1 - niv) / 2; m <- mel_moyenne_x(fit, x0)
+  list(x0 = x0, moy = mel_moy(m), ic_m = mel_quant(m, c(a, 1 - a)), ic_p = mel_quant(mel_prediction_x(fit, x0), c(a, 1 - a)), f = mco_prediction(st, x0, niv)) }
+P <- lapply(c(5, ST$mx, 12, 15), pr); P15 <- pr(15); P12 <- pr(12); P0 <- pr(0); P25 <- pr(25); P15b <- pr(15, niv = .8)
+lg <- function(v) v[2] - v[1]
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. distinguer la prédiction du score **moyen** et celle du score d’un **nouvel individu** ;
+2. expliquer pourquoi l’intervalle de prédiction est beaucoup plus large que l’intervalle de la moyenne ;
+3. expliquer pourquoi les deux intervalles s’élargissent loin de la moyenne de *x* ;
+4. reconnaître une extrapolation et ses dangers ;
+5. comparer les intervalles bayésiens et ceux des moindres carrés.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Prédire, c’est répondre à deux questions différentes. *Quel est le score moyen des étudiants qui étudient 15 heures ?* L’incertitude vient seulement de la droite. *Quel score obtiendra cet étudiant-ci, qui étudie 15 heures ?* Il faut y ajouter la variabilité individuelle σ, presque toujours bien plus grande. Confondre les deux donne une fausse impression de précision.
+:::
+
+## Deux questions de prédiction {#sec-prediction}
+
+Une étudiante demande : « Si j’étudie 15 heures par semaine, quel score vais-je obtenir ? » La droite du cas de référence prédit un score moyen de `r nb(P15$moy)` à 15 heures. Mais deux incertitudes entourent ce nombre :
+
+- **La droite elle-même est incertaine.** On ne connaît ni α ni β exactement ; d’autres échantillons auraient donné d’autres droites. Cette incertitude concerne le **score moyen** de tous les étudiants qui étudient 15 heures.
+- **Les étudiants varient autour de la droite.** Même si l’on connaissait parfaitement la droite, les scores individuels s’en écarteraient avec un écart-type σ d’environ `r nb(RES$sigma[1], 0)` points.
+
+L’analyse bayésienne traduit chacune en un intervalle crédible. Pour une valeur $x_0$ donnée, et pour chaque valeur de *g*, le score moyen et le score d’un nouvel individu suivent des lois de Student à *n* − 1 degrés de liberté :
+
+$$\text{moyenne en } x_0 : \ \text{échelle}^2 \propto \frac{1}{n} + k\,\frac{(x_0 - \bar x)^2}{S_{xx}}, \qquad \text{nouvel individu} : \ \text{échelle}^2 \propto 1 + \frac{1}{n} + k\,\frac{(x_0 - \bar x)^2}{S_{xx}} .$$
+
+Le « 1 » supplémentaire est la variabilité individuelle σ² ; il domine dès que *n* dépasse quelques dizaines. Le détail est en annexe.
+
+À 15 heures, le score moyen se situe dans `r intervalle(P15$ic_m)` avec une probabilité de 95 %, une plage de `r nb(lg(P15$ic_m), 0)` points. Le score de l’étudiante, lui, se situe dans `r intervalle(P15$ic_p)` : une plage de `r nb(lg(P15$ic_p), 0)` points (@fig-bandes). C’est la seconde qui répond à sa question, et la réponse honnête est : « probablement entre `r nb(P15$ic_p[1], 0)` et `r nb(P15$ic_p[2], 0)` ».
+
+```{r}
+#| label: fig-bandes
+#| fig-cap: "Cas de référence : droite moyenne a posteriori, bande crédible à 95 % de la moyenne (foncée) et du score d’un nouvel étudiant (claire). Les deux s’élargissent loin de la moyenne des heures (trait pointillé)."
+#| fig-height: 3.6
+xs <- seq(0, 16, length.out = 50)
+B <- do.call(rbind, lapply(xs, function(v) { p <- pr(v); data.frame(x = v, moy = p$moy, mb = p$ic_m[1], mh = p$ic_m[2], pb = p$ic_p[1], ph = p$ic_p[2]) }))
+ggplot(B, aes(x)) + geom_ribbon(aes(ymin = pb, ymax = ph), fill = COUL$zone, alpha = .45) + geom_ribbon(aes(ymin = mb, ymax = mh), fill = COUL$ic, alpha = .5) +
+  geom_line(aes(y = moy), colour = COUL$post, linewidth = 1) + geom_vline(xintercept = ST$mx, linetype = 3, colour = "grey40") +
+  geom_point(data = data.frame(x = REF$x, y = REF$y), aes(x, y), colour = "grey25", size = 1.7, alpha = .7) +
+  scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Heures d’étude par semaine", y = "Score à l’examen")
+```
+
+## Pourquoi les bandes s’élargissent
+
+La bande de la moyenne est la plus étroite au point moyen, $x_0 = \bar x$ = `r nb(ST$mx)` heures, et s’évase de part et d’autre (@fig-bandes). Toutes les droites plausibles passent près du point moyen ; elles diffèrent surtout par leur pente, et une petite incertitude sur la pente devient une grande incertitude loin du centre, comme un levier. C’est le terme $(x_0 - \bar x)^2/S_{xx}$ des formules.
+
+```{r}
+#| label: tbl-largeurs
+#| tbl-cap: "Cas de référence : largeur des intervalles crédibles à 95 % selon le nombre d’heures d’étude."
+knitr::kable(data.frame(`Heures x₀` = c("5", paste0(fmt(ST$mx), " (moyenne)"), "12", "15"), `Score moyen prévu` = sapply(P, function(p) fmt(p$moy)),
+  `Moyenne : intervalle` = sapply(P, function(p) intervalle(p$ic_m)), `Largeur` = sapply(P, function(p) fmt(lg(p$ic_m), 1)),
+  `Nouvel étudiant : intervalle` = sapply(P, function(p) intervalle(p$ic_p)), `Largeur ` = sapply(P, function(p) fmt(lg(p$ic_p), 1)), check.names = FALSE),
+  align = "lrcrcr")
+```
+
+Le @tbl-largeurs montre aussi que l’intervalle d’un nouvel étudiant varie peu avec $x_0$ : la variabilité individuelle, la même partout, l’emporte sur l’incertitude de la droite. Avec plus d’observations, la bande de la moyenne se resserrerait autour de la droite ; celle d’un nouvel individu ne descendrait jamais sous ±2σ environ.
+
+## Extrapoler
+
+Les heures d’étude observées vont de `r nb(min(REF$x), 1)` à `r nb(max(REF$x), 1)`. Prédire en dehors de cette étendue est une **extrapolation** : le modèle n’y a pas été vérifié. À 25 heures, l’application prédirait un score moyen de `r nb(P25$moy)`, intervalle `r intervalle(P25$ic_m)`, et un score individuel dans `r intervalle(P25$ic_p)` : au-delà du maximum de 100 ! Rien ne garantit que les scores continuent de monter au même rythme ; l’effet de l’étude plafonne probablement, et la fatigue peut s’en mêler. L’intervalle, déjà large, ne tient compte que de l’incertitude **à l’intérieur du modèle linéaire**, pas du risque que ce modèle soit faux hors des données.
+
+De même, le score moyen prévu à 0 heure, `r nb(P0$moy)`, ne repose que sur `r sum(REF$x < 2)` étudiant ayant étudié moins de 2 heures. L’application signale toute prédiction hors de l’étendue observée.
+
+## Bayes et moindres carrés
+
+Les moindres carrés donnent aussi un **intervalle de confiance** de la moyenne et un **intervalle de prédiction**. À 15 heures, à 95 % :
+
+```{r}
+#| label: tbl-pred-mco
+#| tbl-cap: "Prédictions à 15 heures d’étude : analyse bayésienne (sous H₁) et moindres carrés."
+f <- P15$f
+knitr::kable(data.frame(` ` = c("Score moyen prévu", "Moyenne : intervalle à 95 %", "Nouvel étudiant : intervalle à 95 %"),
+  Bayes = c(fmt(P15$moy), intervalle(P15$ic_m), intervalle(P15$ic_p)),
+  `Moindres carrés` = c(fmt(f$centre), intervalle(c(f$m_bas, f$m_haut)), intervalle(c(f$p_bas, f$p_haut))), check.names = FALSE), align = "lrr")
+```
+
+Les deux analyses sont proches. La prédiction bayésienne est un peu plus basse loin du centre, parce que la pente est rapprochée de zéro (chapitre 4). La lecture, elle, diffère : l’intervalle bayésien contient le score avec une probabilité de 95 % ; l’intervalle des moindres carrés provient d’une procédure qui, répétée, couvrirait le score dans 95 % des cas.
+
+::: {.callout-note title="« Sous H₁ »"}
+Les prédictions de l’application supposent qu’une pente existe (H₁). Si l’on doutait sérieusement de son existence (BF₁₀ proche de 1), une prédiction plus complète mélangerait les prédictions de H₀ (une droite horizontale) et de H₁, pondérées par leurs probabilités a posteriori : c’est le **moyennage bayésien de modèles**. Pour le cas de référence, elle serait un peu plus proche de la moyenne générale des scores.
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- Dans **Analyse > Prédiction**, entrez la **Valeur de x pour la prédiction**. Le graphique trace la droite moyenne, la bande de la moyenne (foncée) et celle d’un nouvel individu (claire) ; la barre orange marque la prédiction en $x_0$ (@fig-app-prediction).
+- Le tableau compare les intervalles bayésiens et ceux des moindres carrés ; l’encadré signale une extrapolation.
+- Le **Niveau des intervalles** règle la probabilité des deux bandes.
+:::
+
+![**Analyse > Prédiction**, cas de référence, 15 heures d’étude](images/app-prediction.png){#fig-app-prediction}
+
+## Atelier guidé dans l’application {#sec-atelier-6}
+
+1. Chargez le cas de référence et ouvrez **Analyse > Prédiction**. Entrez 15. Notez les deux intervalles.
+2. Entrez la moyenne des heures (`r nb(ST$mx)`), puis 12, puis 5. Quelle bande change le plus ?
+3. Revenez à 15 et réglez le **Niveau des intervalles** à 80 %. Que deviennent les intervalles ?
+4. Entrez 25. Que signale l’application ? L’intervalle d’un nouvel étudiant est-il plausible ?
+5. Chargez **Une pente nette** (40 étudiants). À 12 heures, comparez la largeur de la bande de la moyenne à celle du cas de référence.
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** Moyenne `r intervalle(P15$ic_m)`, nouvel étudiant `r intervalle(P15$ic_p)`.
+
+**Étape 2.** Voir le @tbl-largeurs : la bande de la moyenne passe de `r nb(lg(P[[2]]$ic_m), 1)` à `r nb(lg(P[[4]]$ic_m), 1)` points de largeur ; celle d’un nouvel étudiant change beaucoup moins.
+
+**Étape 3.** À 80 % : moyenne `r intervalle(P15b$ic_m)`, nouvel étudiant `r intervalle(P15b$ic_p)`.
+
+**Étape 4.** Une alerte d’extrapolation. Le nouvel étudiant aurait un score dans `r intervalle(P25$ic_p)`, au-delà du maximum possible : le modèle linéaire ne vaut plus.
+
+**Étape 5.** Avec 40 étudiants et des scores moins dispersés, la bande de la moyenne est bien plus étroite : la droite est mieux connue.
+:::
+
+## Exercices
+
+**Exercice 1.** Un conseiller affirme : « D’après l’étude, un étudiant qui étudie 12 heures obtiendra entre `r nb(P12$ic_m[1], 0)` et `r nb(P12$ic_m[2], 0)`. » Corrigez.
+
+**Exercice 2.** Pourquoi les deux bandes sont-elles les plus étroites à la moyenne des heures ?
+
+**Exercice 3.** On double l’effectif (60 étudiants), avec la même dispersion. Que devient, à peu près, chacun des deux intervalles ?
+
+**Exercice 4.** Peut-on utiliser la droite pour prédire le score d’étudiants d’une autre université ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. Cet intervalle est celui du **score moyen** des étudiants qui étudient 12 heures. Pour un étudiant particulier, il faut l’intervalle de prédiction, `r intervalle(P12$ic_p)`, bien plus large.
+2. Toutes les droites plausibles passent près du point moyen $(\bar x, \bar y)$ ; elles s’écartent les unes des autres quand on s’en éloigne, à cause de l’incertitude sur la pente.
+3. L’intervalle de la moyenne se resserre d’un facteur d’environ √2 ; celui d’un nouvel étudiant change à peine, car il est dominé par la variabilité individuelle σ, qui ne diminue pas avec *n*.
+4. Seulement si l’on a de bonnes raisons de croire que la même relation y vaut. La prédiction suppose que les nouveaux étudiants proviennent de la même population ; sinon, c’est une autre forme d’extrapolation.
+:::
+
+::: {.callout-important title="À retenir"}
+1. Le score moyen et le score d’un nouvel individu sont deux prédictions différentes.
+2. L’intervalle d’un nouvel individu ajoute la variabilité σ ; il est beaucoup plus large et ne se resserre pas avec *n*.
+3. Les deux bandes sont les plus étroites à la moyenne de *x* et s’évasent de part et d’autre.
+4. Prédire hors de l’étendue observée est une extrapolation, que le modèle ne couvre pas.
+5. Les prédictions bayésiennes et des moindres carrés se ressemblent ; leur interprétation diffère.
+:::
+
+## Quiz
+
+1. Pour prédire le score d’un étudiant particulier, on utilise :
+   a) l’intervalle de la moyenne ; b) l’intervalle de prédiction d’un nouvel individu ; c) l’intervalle de la pente.
+2. Avec beaucoup plus d’observations, l’intervalle d’un nouvel individu :
+   a) tend vers zéro ; b) tend vers environ ±2σ ; c) s’élargit.
+3. Les bandes sont les plus étroites :
+   a) en *x* = 0 ; b) à la moyenne de *x* ; c) à la valeur maximale de *x*.
+4. Prédire à 25 heures alors que le maximum observé est 12,6 heures est :
+   a) une interpolation ; b) une extrapolation ; c) impossible à calculer.
+5. Les prédictions de l’application sont calculées :
+   a) sous H₀ ; b) sous H₁ ; c) sans modèle.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **b.**
+3. **b.**
+4. **b.** Le calcul est possible, mais le modèle n’y a pas été vérifié.
+5. **b.**
+:::

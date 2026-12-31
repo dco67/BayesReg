@@ -1,0 +1,136 @@
+# Pourquoi une régression bayésienne ? {.unnumbered #sec-pourquoi}
+
+```{r}
+#| include: false
+source("_common.R")
+bf_p05 <- function(n) { tc <- qt(.975, n - 2); r <- tc / sqrt(tc^2 + n - 2); log_bf_reg(r^2, n, R_DEFAUT) }
+R05 <- resultats(FIT, 0.5)
+```
+
+> « La pente est significative, *p* < 0,05. » Combien d’articles s’arrêtent sur cette phrase, comme si elle disait tout ?
+
+Reprenons la conseillère pédagogique du cas de référence. Pour `r ST$n` étudiants, elle a relevé les heures d’étude par semaine et le score à l’examen. La droite des moindres carrés monte : `r nb(OLS$b)` point de plus par heure d’étude. Le test *t* de la pente donne *p* = `r nb(OLS$p, 3)`. Au seuil habituel de 5 %, le verdict tombe : **la pente est significative**.
+
+Et maintenant ? L’équipe voudrait savoir de combien le score augmente vraiment, si ce gain justifie une campagne d’incitation à l’étude, et à quel point il faut croire à l’existence d’un lien. Le test *t* ne répond directement à aucune de ces questions. Il répond à une autre : *si la pente réelle était exactement nulle, des données comme celles-ci seraient-elles surprenantes ?* « Assez surprenantes » ne dit ni la taille du gain, ni sa probabilité, ni la force de la preuve.
+
+Ce chapitre explique ce que l’approche bayésienne apporte à cette situation, ce qu’elle demande en échange, et pourquoi elle mérite qu’on s’y intéresse au-delà de ce manuel.
+
+::: {.callout-important title="Idée centrale"}
+L’approche fréquentiste juge des **procédures** : que se passerait-il si l’on répétait l’étude ? L’approche bayésienne juge des **valeurs plausibles et des hypothèses**, à partir des données réellement observées. Elle répond donc directement aux questions que l’on se pose : quelle est la probabilité que la pente dépasse un gain utile ? Les données soutiennent-elles l’existence d’un lien, ou son absence ? En échange, elle demande de dire explicitement ce que l’on supposait avant l’étude.
+:::
+
+## Deux façons de penser l’incertitude
+
+Les deux approches partagent le même modèle des données : une droite, *y* = α + β*x*, et des écarts normaux autour d’elle. Elles diffèrent sur ce que signifie le mot **probabilité**.
+
+| | Approche fréquentiste (moindres carrés) | Approche bayésienne |
+|:--|:--|:--|
+| Ce qu’est une probabilité | La fréquence d’un résultat sur une infinité de répétitions | Un degré de plausibilité, compte tenu de l’information disponible |
+| La pente réelle β | Une constante inconnue ; on ne lui attribue pas de probabilité | Une quantité incertaine, décrite par une distribution |
+| Point de départ | Aucun, explicitement | Un a priori, explicite |
+| Ce que l’on calcule | P(données aussi extrêmes \| β = 0) : la valeur *p* | P(valeurs de β \| données) et le soutien relatif à H₀ et H₁ |
+| L’intervalle à 95 % | Une procédure qui couvre β dans 95 % des études | Une plage qui contient β avec une probabilité de 95 % |
+| Ce que l’on peut dire de H₀ : β = 0 | La rejeter ou non ; jamais la soutenir | La soutenir, la contredire, ou dire que les données ne tranchent pas |
+
+: Deux façons de penser l’incertitude {#tbl-deux-approches}
+
+Le cœur de l’approche bayésienne tient en une phrase : on part de ce que l’on considérait comme plausible (l’**a priori**), on regarde les données, et on obtient ce qui est plausible après les avoir vues (l’**a posteriori**). C’est le raisonnement que l’on applique spontanément en médecine, en enquête ou dans la vie courante ; la règle de Bayes [-@bayes1763] lui donne une forme exacte.
+
+## Ce que l’on peut enfin dire
+
+Avec les mêmes données, l’analyse bayésienne du cas de référence permet d’affirmer (@fig-deux-vues) :
+
+- **Le sens.** S’il existe un lien, la probabilité qu’il soit positif (plus d’étude, meilleur score) est de `r pct(RES$p_pos)`.
+- **L’ampleur.** La pente se situe entre `r nb(RES$ic[1])` et `r nb(RES$ic[2])` point par heure avec une probabilité de 95 %. Cette phrase, que l’on aimerait dire d’un intervalle de confiance, est ici exacte.
+- **L’importance pratique.** La probabilité que la pente dépasse le point par heure jugé utile n’est que de `r pct(RES$p_util)` : une chance sur deux. Pour un demi-point par heure, elle monte à `r pct(R05$p_util)`.
+- **L’existence d’un lien.** Les données sont `r nb(exp(RES$log_bf), 1)` fois plus probables s’il existe une pente que si elle est nulle (BF₁₀ = `r bfm(RES$log_bf)`). C’est un soutien **anecdotique** : bien moins que ce que suggère le mot « significatif ».
+
+```{r}
+#| label: fig-deux-vues
+#| fig-cap: "Les mêmes données, deux présentations. En haut, l’intervalle de confiance à 95 % des moindres carrés : une plage, sans plus. En bas, la distribution a posteriori de la pente : chaque région a une probabilité, ici celle d’une pente supérieure à 1 point par heure."
+#| fig-height: 3.6
+b <- mel_quant(FIT$pente, c(.002, .998)); x <- seq(min(b[1], OLS$ic[1]), max(b[2], OLS$ic[2]), length.out = 400)
+dd <- data.frame(x = x, y = mel_dens(FIT$pente, x))
+g1 <- ggplot() + geom_errorbarh(aes(xmin = OLS$ic[1], xmax = OLS$ic[2], y = 0), height = .4, linewidth = 1.2, colour = COUL$pred) +
+  geom_point(aes(x = OLS$b, y = 0), size = 3, colour = COUL$pred) + geom_vline(xintercept = 0, colour = "grey60") +
+  scale_x_continuous(limits = range(x), labels = fmt_axe) + scale_y_continuous(breaks = NULL) +
+  labs(x = NULL, y = NULL, title = paste0("Moindres carrés : b = ", fmt(OLS$b), ", IC à 95 % ", intervalle(OLS$ic), ", p = ", fmt(OLS$p, 3))) +
+  theme(plot.title = element_text(size = 11))
+g2 <- ggplot(dd, aes(x, y)) + geom_area(data = subset(dd, x >= 1), fill = COUL$zone) + geom_line(colour = COUL$post, linewidth = 1) +
+  geom_vline(xintercept = 0, colour = "grey60") + geom_vline(xintercept = 1, colour = COUL$seuil, linetype = 2) +
+  annotate("text", x = 1.7, y = max(dd$y) * .6, label = paste0("P(β > 1) = ", pct(RES$p_util)), hjust = 0, size = 3.5, colour = "#1d5f61") +
+  scale_x_continuous(limits = range(x), labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) +
+  labs(x = "Pente β (points par heure d’étude)", y = "Densité", title = paste0("Bayes : P(β > 0) = ", pct(RES$p_pos), ", BF₁₀ = ", bfm(RES$log_bf))) +
+  theme(plot.title = element_text(size = 11))
+gridExtra::grid.arrange(g1, g2, ncol = 1, heights = c(1, 2.4))
+```
+
+La @fig-deux-vues montre aussi une différence plus subtile : l’intervalle de confiance exclut zéro, mais l’intervalle crédible l’inclut tout juste. L’a priori bayésien, centré sur une pente nulle, **ramène l’estimation vers zéro** : avec 30 observations, une pente de 1,3 point par heure est encore très incertaine. Nous verrons au chapitre 4 d’où vient ce rapprochement et pourquoi il est raisonnable.
+
+Au-delà de ce cas, l’approche bayésienne offre trois possibilités que l’approche fréquentiste classique n’offre pas, ou difficilement :
+
+1. **Soutenir l’absence de lien.** Une valeur *p* élevée ne prouve rien ; un facteur de Bayes peut soutenir une pente nulle, et ce soutien grandit avec l’effectif (chapitre 8). Pour montrer qu’un facteur n’a pas d’effet utile, c’est essentiel.
+2. **Accumuler les données.** L’a posteriori d’une étude peut servir d’a priori à la suivante, et l’on peut suivre une étude au fil des participants sans que le sens du facteur de Bayes en soit altéré, à condition de fixer d’avance la règle d’arrêt (chapitre 8).
+3. **Intégrer ce que l’on sait déjà.** Les relations habituelles du domaine, les études antérieures : l’a priori est l’endroit où cette connaissance entre dans l’analyse, de façon visible et discutable.
+
+## Ce qu’elle demande en échange
+
+L’approche bayésienne n’est pas une baguette magique. Elle demande :
+
+- **De choisir un a priori, et de le justifier.** Dans ce manuel, il porte sur la pente standardisée plausible (chapitre 2). Ce choix compte surtout pour le facteur de Bayes.
+- **De vérifier la sensibilité.** Une conclusion qui dépend de l’a priori doit être présentée comme telle (chapitre 9).
+- **De bien communiquer.** Les probabilités sur la pente supposent qu’un lien existe ; le facteur de Bayes compare deux modèles. Les mélanger produit des contresens (chapitre 10).
+- **De vérifier le modèle.** Comme les moindres carrés, l’analyse bayésienne suppose une relation linéaire et des écarts normaux ; un seul point extrême peut tout changer (chapitre 7).
+
+Elle ne crée pas non plus d’information : avec 30 étudiants et un lien modeste, l’analyse bayésienne reste incertaine, comme les moindres carrés. Simplement, elle le dit plus clairement.
+
+## Quelques malentendus
+
+::: {.callout-warning title="« L’a priori rend l’analyse subjective. »"}
+Tout modèle statistique repose sur des choix : la linéarité, la normalité, le seuil de 5 %. L’a priori a l’avantage d’être **écrit noir sur blanc** : chacun peut le discuter, le remplacer et voir ce qui change. Avec des données informatives, des a priori raisonnables différents mènent à des estimations très proches.
+:::
+
+::: {.callout-warning title="« L’approche bayésienne trouve plus facilement des effets. »"}
+C’est souvent l’inverse, comme le montre le cas de référence. Une pente tout juste « significative » (*p* = 0,05) correspond au mieux à un soutien anecdotique à H₁ : avec 100 observations, BF₁₀ ≈ `r fmt_bf(bf_p05(100))` ; avec 1 000 observations, *p* = 0,05 correspond même à un soutien à l’absence de lien (BF₁₀ ≈ `r fmt_bf(bf_p05(1000))`, chapitre 8). Le facteur de Bayes est plus exigeant que le seuil de 5 %.
+:::
+
+::: {.callout-warning title="« Il faut choisir son camp. »"}
+Les deux approches répondent à des questions différentes et peuvent figurer dans le même rapport. Ce manuel les présente côte à côte (chapitre 8). Avec des données informatives, les intervalles de confiance et les intervalles crédibles se ressemblent ; c’est leur interprétation, et la possibilité de soutenir H₀, qui diffèrent.
+:::
+
+## D’où vient cette approche ?
+
+L’idée est ancienne. Thomas Bayes la formule pour un problème de probabilités, dans un texte publié après sa mort en 1763 ; Pierre-Simon Laplace la développe et l’applique à l’astronomie et à la démographie. Au XXᵉ siècle, Harold Jeffreys [-@jeffreys1961] construit les facteurs de Bayes et l’idée d’un a priori par défaut pour tester une hypothèse ; Arnold Zellner et Aloysius Siow [-@zellner1980] l’adaptent à la régression, sous la forme reprise dans ce manuel.
+
+Pourtant, pendant la majeure partie du XXᵉ siècle, les méthodes fréquentistes de Fisher, puis de Neyman et Pearson, dominent l’enseignement et la recherche. Les calculs bayésiens étaient alors souvent impossibles en pratique, et l’a priori jugé trop suspect. @mcgrayne2011 raconte cette histoire mouvementée, où la règle de Bayes a pourtant servi à casser le code Enigma et à retrouver des sous-marins perdus.
+
+Deux évolutions ont changé la donne. À partir des années 1990, les ordinateurs ont rendu les calculs bayésiens faisables pour presque tous les modèles. Puis, dans les années 2010, la **crise de la reproductibilité** a montré que de nombreux résultats « significatifs » ne se répétaient pas ; l’American Statistical Association a publié une mise en garde officielle sur l’usage des valeurs *p* [@wasserstein2016]. Aujourd’hui, les analyses bayésiennes paraissent dans les grandes revues de psychologie, d’éducation, de médecine et d’écologie, et des logiciels gratuits les rendent accessibles à tous [@wagenmakers2018].
+
+## Ce qui vous attend
+
+Ce manuel part du modèle le plus simple qui relie deux variables, la droite, pour vous faire découvrir les idées essentielles de l’inférence bayésienne : l’a priori, l’a posteriori, l’intervalle crédible, le facteur de Bayes, la prédiction, la sensibilité. Vous verrez à chaque étape les mêmes données analysées par les moindres carrés, pour comparer.
+
+Ces idées dépassent largement la régression simple. Les mêmes principes s’appliquent à la régression multiple, où le facteur de Bayes sert à choisir les prédicteurs [@rouder2012], à l’analyse de variance, aux modèles multiniveaux et aux modèles de mesure : partout où l’on veut estimer des grandeurs incertaines et comparer des hypothèses.
+
+::: {.callout-tip title="Pour aller plus loin"}
+- **Pour commencer** : l’histoire racontée par @mcgrayne2011, et l’introduction de @wagenmakers2018, écrite pour les chercheurs en sciences humaines.
+- **Pour apprendre à modéliser** : @kruschke2015 et @mcelreath2020, deux manuels très pédagogiques, avec R ; la régression y occupe une place centrale.
+- **Pour pratiquer** : JASP (gratuit) reproduit les analyses de ce manuel ; en R, les packages BayesFactor puis brms ouvrent la voie aux modèles plus complexes.
+- **Dans la même collection** : BayesCoins (inférence bayésienne avec une pièce de monnaie) et BayesTTest (comparer deux moyennes) présentent les mêmes idées dans des situations plus simples.
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+Pour voir d’un coup d’œil ce que ce chapitre décrit, chargez le cas de référence et ouvrez **Analyse > Comparaison aux MCO** : le tableau place côte à côte les réponses des moindres carrés et de l’analyse bayésienne aux mêmes questions.
+:::
+
+## Pour réfléchir
+
+1. Dans vos propres lectures, retrouvez une régression dont la pente est « significative ». L’article dit-il de combien *y* augmente, et si ce gain compte en pratique ?
+2. Quelle information préalable pourriez-vous apporter, dans votre domaine, sur la force plausible d’un lien entre deux variables ?
+3. Un collègue affirme : « Puisque *p* < 0,05, le lien est démontré. » Que lui répondez-vous à partir du cas de référence ?
+
+::: {.callout-note collapse="true" title="Pistes de réponse"}
+1. Souvent, seuls *b* et *p* sont rapportés. Il faudrait l’intervalle de la pente, exprimé dans les unités de *y*, et une comparaison avec une pente jugée utile, fixée d’avance.
+2. Par exemple, les corrélations habituellement observées entre ce genre de variables (rarement plus de 0,5 en sciences sociales), ou le gain jugé important par les praticiens. Cette information sert à choisir l’échelle de l’a priori.
+3. Que *p* = `r nb(OLS$p, 3)` mesure la surprise des données si la pente était nulle, pas la force de la preuve. Ici, BF₁₀ = `r bfm(RES$log_bf)` : les données ne sont que deux fois plus probables avec un lien que sans. Et même si le lien existe, il n’y a qu’une chance sur deux que la pente dépasse le gain jugé utile.
+:::

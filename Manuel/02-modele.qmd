@@ -1,0 +1,196 @@
+# Le modèle et l’a priori sur la pente {#sec-modele}
+
+```{r}
+#| include: false
+source("_common.R")
+sens_r <- lapply(ECHELLES_R, function(r) resultats(ajuster(ST, r), REF$seuil))
+en_points <- function(r) r * OLS$s / ST$sxb        # demi-plage de l'a priori, en points par heure
+rho <- function(t) t / sqrt(1 + t^2)
+z3 <- resultats(ajuster(ST, 0.1), REF$seuil)
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. décrire le modèle de régression et les deux modèles comparés, H₀ et H₁ ;
+2. expliquer pourquoi l’a priori porte sur la pente standardisée θ plutôt que sur la pente en points ;
+3. traduire une échelle *r* en pentes plausibles, en points de *y* par unité de *x* et en corrélations ;
+4. prévoir quels résultats changent beaucoup, et lesquels changent peu, quand on modifie *r*.
+:::
+
+::: {.callout-important title="Idée centrale"}
+L’a priori ne porte que sur ce qui distingue les deux modèles : la pente. Il est exprimé sans unité, sur la **pente standardisée** θ = β *s*ₓ/σ, par une loi de Cauchy d’échelle *r*. La moitié de l’a priori se situe entre −*r* et +*r*. L’échelle *r* change peu l’estimation de la pente quand les données sont informatives, mais elle influence nettement le facteur de Bayes.
+:::
+
+## Le modèle des scores
+
+Pour chaque étudiant *i*, le modèle décompose le score en une partie expliquée par la droite et un écart :
+
+$$y_i = \alpha + \beta\,(x_i - \bar x) + e_i, \qquad e_i \sim \mathcal{N}(0,\ \sigma^2).$$
+
+Trois paramètres décrivent la population :
+
+- **β**, la pente : le changement du score moyen pour une heure d’étude de plus ;
+- **α**, le score moyen d’un étudiant qui étudie autant que la moyenne ($x = \bar x$). Centrer *x* rend α facile à interpréter et indépendant de β ;
+- **σ**, l’écart-type des scores autour de la droite : la variabilité qui reste quand on connaît le temps d’étude.
+
+Les écarts $e_i$ sont supposés indépendants, normaux et de même écart-type pour toutes les valeurs de *x*. Le chapitre 7 montre comment vérifier ces hypothèses.
+
+Deux modèles sont comparés :
+
+$$H_0 : \beta = 0 \qquad \text{contre} \qquad H_1 : \beta \neq 0 .$$
+
+Sous H₀, le temps d’étude ne dit rien du score moyen. Sous H₁, la pente peut prendre n’importe quelle valeur, et il faut dire lesquelles sont plausibles avant l’étude : c’est le rôle de l’a priori.
+
+## Un a priori sur la pente standardisée
+
+L’application ne place pas l’a priori sur β en points par heure, mais sur la **pente standardisée**
+
+$$\theta = \frac{\beta\, s_x}{\sigma},$$
+
+où $s_x$ est l’écart-type des heures d’étude[^sx]. θ est le nombre d’écarts-types résiduels gagnés quand *x* augmente d’un écart-type. Ce choix a trois avantages :
+
+1. **Il ne dépend pas des unités.** Exprimer le temps en minutes plutôt qu’en heures divise β par 60, mais laisse θ inchangé. Un même a priori convient à tous les problèmes.
+2. **Il se relie à la corrélation.** Dans la population, la corrélation entre *x* et *y* vaut $\rho = \theta / \sqrt{1 + \theta^2}$. On sait, dans la plupart des domaines, quelles corrélations sont courantes : en sciences sociales, 0,1 à 0,3 est fréquent, 0,5 est déjà fort.
+3. **Il évite un piège.** Un a priori sur β en points, choisi très large « pour ne rien supposer », attribue une grande probabilité à des pentes invraisemblables. Le facteur de Bayes favorise alors H₀ presque mécaniquement : c’est le **paradoxe de Lindley** (chapitre 5).
+
+[^sx]: Pour le calcul exact, $s_x^2 = S_{xx}/n$, où $S_{xx} = \sum (x_i - \bar x)^2$ ; la différence avec l’écart-type usuel est négligeable dès que *n* dépasse quelques dizaines.
+
+Sous H₁, θ suit une **loi de Cauchy** centrée sur 0, d’échelle *r* [@zellner1980; @rouder2012] :
+
+$$H_1 : \theta \sim \text{Cauchy}(0,\ r).$$
+
+```{r}
+#| label: fig-cauchy
+#| fig-cap: "A priori sur la pente standardisée θ : les trois lois de Cauchy proposées par l’application et, pour comparaison, une loi normale d’écart-type 0,354. L’axe du haut donne la corrélation correspondante."
+#| fig-height: 3.4
+x <- seq(-2, 2, length.out = 600); rh <- c(-.8, -.5, -.3, 0, .3, .5, .8)
+dd <- rbind(do.call(rbind, lapply(seq_along(ECHELLES_R), function(i) data.frame(x = x, y = dcauchy(x, 0, ECHELLES_R[i]), loi = names(ECHELLES_R)[i]))),
+            data.frame(x = x, y = dnorm(x, 0, R_DEFAUT), loi = "Normale, é.-t. 0,354"))
+dd$loi <- factor(dd$loi, levels = unique(dd$loi))
+ggplot(dd, aes(x, y, colour = loi, linetype = loi)) + geom_line(linewidth = 1) +
+  scale_colour_manual(values = c(COUL$post, COUL$ic, COUL$pred, "grey55"), name = NULL) +
+  scale_linetype_manual(values = c(1, 1, 1, 2), name = NULL) +
+  scale_x_continuous(labels = fmt_axe, sec.axis = sec_axis(~ ., name = "Corrélation ρ correspondante", breaks = rh / sqrt(1 - rh^2), labels = fmt_axe(rh))) +
+  scale_y_continuous(labels = fmt_axe) + labs(x = "Pente standardisée θ", y = "Densité") + guides(colour = guide_legend(nrow = 2))
+```
+
+La loi de Cauchy ressemble à une loi normale près de zéro, mais ses **queues sont épaisses** (@fig-cauchy) : elle garde une probabilité non négligeable pour des liens forts. Ainsi, si le lien réel est très fort, les données peuvent le montrer sans que l’a priori les freine.
+
+## Lire l’échelle r
+
+L’échelle *r* a une lecture simple : **la moitié de l’a priori se situe entre −r et +r**. Avec $r = 0{,}354$, on juge aussi probable que la pente standardisée soit plus petite ou plus grande que 0,354 en valeur absolue, ce qui correspond à une corrélation d’environ `r nb(rho(R_DEFAUT))`. Le @tbl-echelles traduit les trois échelles en probabilités a priori.
+
+```{r}
+#| label: tbl-echelles
+#| tbl-cap: "Ce que chaque échelle r affirme avant l’étude, sur la pente standardisée θ et sur la corrélation ρ."
+knitr::kable(data.frame(Échelle = c("Moyenne", "Large", "Très large"), r = fmt(ECHELLES_R, 3),
+  `50 % entre` = paste0("±", fmt(ECHELLES_R, 3)), `ρ correspondante` = paste0("±", fmt(rho(ECHELLES_R), 2)),
+  `P(|ρ| > 0,1)` = pct(p_au_dela(.1 / sqrt(1 - .01), ECHELLES_R)), `P(|ρ| > 0,3)` = pct(p_au_dela(.3 / sqrt(1 - .09), ECHELLES_R)),
+  `P(|ρ| > 0,5)` = pct(p_au_dela(.5 / sqrt(1 - .25), ECHELLES_R)), check.names = FALSE), align = "lrrrrrr", row.names = FALSE)
+```
+
+On peut aussi traduire l’échelle dans les unités du problème : la pente β = θ σ/*s*ₓ. Pour le cas de référence, l’écart-type résiduel vaut environ `r nb(OLS$s, 1)` points et l’écart-type des heures environ `r nb(ST$sxb, 1)`. L’échelle moyenne place donc la moitié de l’a priori entre environ −`r nb(en_points(R_DEFAUT), 1)` et +`r nb(en_points(R_DEFAUT), 1)` point par heure, et l’échelle très large entre −`r nb(en_points(sqrt(2) / 2), 1)` et +`r nb(en_points(sqrt(2) / 2), 1)`. La pente utile de 1 point par heure se situe donc au cœur de l’a priori moyen : cet a priori juge plausibles les pentes que l’équipe trouverait intéressantes.
+
+::: {.callout-note title="Pourquoi 0,354 et non 0,707, comme pour le test t ?"}
+Pour comparer deux moyennes, l’échelle par défaut de JASP et BayesFactor est 0,707 ; pour une pente, elle est 0,354 = √2/4. La différence vient de la définition de l’effet. Pour deux groupes de même taille codés −1/2 et +1/2, l’écart-type de *x* vaut 1/2 : une pente standardisée de 0,354 correspond alors à une différence standardisée *d* = 0,707. Les deux défauts expriment la même attente.
+:::
+
+::: {.callout-note title="Une loi de Cauchy est un mélange de lois normales"}
+On peut obtenir une loi de Cauchy en deux temps : tirer une variance $g$ selon une loi inverse-gamma, puis tirer la pente d’une loi normale de variance proportionnelle à $g$. Ce détour est la clé du calcul (chapitre 5 et annexe) : pour chaque valeur de $g$, tout se calcule avec des lois normales et de Student.
+:::
+
+## Les autres paramètres
+
+Le niveau α et l’écart-type σ ne servent pas à distinguer H₀ de H₁. L’application leur donne les **mêmes a priori non informatifs** sous les deux modèles : une densité constante pour α et une densité proportionnelle à $1/\sigma^2$ pour la variance. Ces a priori ne sont pas de vraies lois de probabilité (leur aire est infinie), mais comme ils sont identiques sous H₀ et sous H₁, leur constante s’annule dans le facteur de Bayes. Seul l’a priori sur la pente différencie les deux modèles.
+
+Conséquence pratique : le niveau des scores (sur 100, sur 20 ou sur 1 000) et l’unité de *x* (heures ou minutes) n’influencent ni la pente standardisée, ni le facteur de Bayes.
+
+## Ce que r change, et ce qu’il ne change guère
+
+```{r}
+#| label: tbl-sens-r
+#| tbl-cap: "Cas de référence : résultats selon l’échelle r."
+knitr::kable(data.frame(Échelle = names(ECHELLES_R),
+  `Pente estimée` = sapply(sens_r, function(z) fmt(z$beta)), `Intervalle crédible` = sapply(sens_r, function(z) intervalle(z$ic)),
+  `P(β > 0)` = sapply(sens_r, function(z) pct(z$p_pos)), `P(β > 1)` = sapply(sens_r, function(z) pct(z$p_util)),
+  `BF₁₀` = sapply(sens_r, function(z) fmt_bf(z$log_bf)), check.names = FALSE), align = "lrcrrr", row.names = FALSE)
+```
+
+Le @tbl-sens-r montre deux comportements. L’**estimation** de la pente bouge un peu : de `r fmt(sens_r[[1]]$beta)` à `r fmt(sens_r[[3]]$beta)` point par heure. Une échelle plus large ramène moins l’estimation vers zéro ; avec `r ST$n` observations seulement, cet effet reste visible. Le **facteur de Bayes**, lui, passe de `r fmt_bf(sens_r[[1]]$log_bf)` à `r fmt_bf(sens_r[[3]]$log_bf)` : une échelle plus large répartit la plausibilité de H₁ sur des pentes plus fortes, et une pente modeste comme celle-ci la soutient moins. Le chapitre 9 examine cette sensibilité en détail.
+
+## Comment choisir r ? {#sec-choisir-r}
+
+L’échelle *r* est la valeur telle que la moitié de l’a priori sur la pente standardisée se situe entre −*r* et +*r*. L’échelle moyenne (0,354) est la valeur par défaut de JASP et du package BayesFactor ; une échelle plus large attend des liens plus forts et favorise davantage H₀ lorsque la pente observée est faible (@tbl-sens-r).
+
+1. **Partez du domaine.** Quelles corrélations observe-t-on habituellement entre ce genre de variables ? Si des corrélations de 0,1 à 0,4 sont typiques, l’échelle moyenne est raisonnable ; le @tbl-echelles indique ce que chaque échelle affirme.
+2. **Traduisez en points.** Multipliez *r* par l’écart-type attendu des scores autour de la droite, puis divisez par l’écart-type attendu de *x* : avec σ = 10 et *s*ₓ = 3, l’échelle moyenne place la moitié de l’a priori entre environ −1,2 et +1,2 point par heure. Ces pentes sont-elles plausibles pour votre problème ?
+3. **Choisissez avant de voir les résultats.** Régler *r* après coup pour obtenir le facteur de Bayes souhaité invalide l’analyse.
+4. **Rapportez la sensibilité.** Présentez le résultat avec l’échelle choisie, puis la courbe de robustesse (chapitre 9).
+
+::: {.callout-note title="🖥️ Dans l’application"}
+L’échelle se règle sous **Échelle de l’a priori sur la pente standardisée** : **Moyenne (0,354)**, **Large (0,5)**, **Très large (0,707)** ou **Personnalisée** (de 0,05 à 2). Le lien **Comment choisir r ?**, sous ce réglage, mène à cette section. L’onglet **Analyse > Calcul** rappelle le modèle complet (@fig-app-calcul).
+:::
+
+![L’onglet **Analyse > Calcul**, cas de référence : le modèle et les valeurs intermédiaires](images/app-calcul.png){#fig-app-calcul}
+
+## Atelier guidé dans l’application {#sec-atelier-2}
+
+1. Chargez le cas de référence. Dans **Analyse > Calcul**, relevez *n*, $S_{xx}$ et la pente des moindres carrés *b*. Calculez l’écart-type des heures, $s_x = \sqrt{S_{xx}/n}$.
+2. Avant de manipuler, prédisez : en passant de l’échelle moyenne à l’échelle très large, la pente estimée va-t-elle changer beaucoup ? Et BF₁₀ ?
+3. Choisissez **Large (0,5)**, puis **Très large (0,707)**. Notez la pente estimée, l’intervalle, P(β > 1) et BF₁₀.
+4. Choisissez **Personnalisée** avec *r* = 0,1. Que devient BF₁₀ ? Que signifie un tel a priori ?
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** *n* = `r ST$n`, $S_{xx}$ = `r nb(ST$Sxx)`, *b* = `r nb(ST$b, 3)` ; $s_x$ = `r nb(ST$sxb, 3)`.
+
+**Étape 3.** Voir le @tbl-sens-r : la pente estimée passe de `r fmt(sens_r[[1]]$beta)` à `r fmt(sens_r[[3]]$beta)`, BF₁₀ de `r fmt_bf(sens_r[[1]]$log_bf)` à `r fmt_bf(sens_r[[3]]$log_bf)`.
+
+**Étape 4.** Avec *r* = 0,1, la pente estimée tombe à `r fmt(z3$beta)` et BF₁₀ = `r fmt_bf(z3$log_bf)`. Cet a priori affirme que la moitié des pentes standardisées plausibles sont inférieures à 0,1 (une corrélation de 0,1) : il attend des liens très faibles. Il ramène fortement l’estimation vers zéro, et H₁ ressemble alors tant à H₀ que les données ne peuvent guère les départager.
+:::
+
+## Exercices
+
+**Exercice 1.** Avec l’échelle moyenne, quelle est la probabilité a priori que |θ| dépasse 1 ? Utilisez $P(|\theta| > a) = 1 - \frac{2}{\pi}\arctan(a/r)$.
+
+**Exercice 2.** Une chercheuse place un a priori normal d’écart-type 20 **points par heure** sur β, « pour ne rien supposer ». Pourquoi est-ce une mauvaise idée ici ?
+
+**Exercice 3.** Pourquoi l’application peut-elle donner à α et σ des a priori impropres (d’aire infinie), mais pas à la pente ?
+
+**Exercice 4.** On exprime le temps d’étude en minutes plutôt qu’en heures. Que deviennent la pente estimée, la pente standardisée et BF₁₀ ? Et la pente utile ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. $1 - \frac{2}{\pi}\arctan(1/0{,}354) \approx `r nbm(p_au_dela(1, R_DEFAUT), 3)`$, soit environ `r pct(p_au_dela(1, R_DEFAUT))` : une corrélation de plus de 0,71 en valeur absolue reste possible, mais peu probable.
+2. Avec un écart-type résiduel d’environ 9 points et *s*ₓ ≈ 3, une pente de 20 points par heure correspond à θ ≈ 6,7, une corrélation de 0,99. L’a priori juge plausibles des liens invraisemblables ; le facteur de Bayes favorisera H₀ presque quelles que soient les données (paradoxe de Lindley).
+3. Les a priori de α et σ sont les mêmes sous H₀ et sous H₁ : leur constante indéterminée s’annule dans le rapport. L’a priori sur la pente n’existe que sous H₁ ; sa constante ne s’annulerait pas, et le facteur de Bayes serait arbitraire.
+4. La pente estimée et son intervalle sont divisés par 60 ; la pente standardisée et BF₁₀ ne changent pas. La pente utile doit aussi être divisée par 60 (1/60 point par minute), sans quoi la question pratique change.
+:::
+
+::: {.callout-important title="À retenir"}
+1. Le modèle : $y = \alpha + \beta(x - \bar x) + e$, avec des écarts normaux d’écart-type σ ; H₀ : β = 0.
+2. L’a priori porte sur la pente standardisée θ = β *s*ₓ/σ, sans unité : Cauchy(0, *r*), avec *r* = 0,354 par défaut.
+3. La moitié de l’a priori se situe entre −*r* et +*r* ; en corrélation, entre environ ±0,33 pour l’échelle moyenne.
+4. α et σ reçoivent les mêmes a priori sous H₀ et H₁ ; seule la pente distingue les modèles.
+5. *r* pèse peu sur l’estimation quand les données sont informatives, mais pèse sur BF₁₀ : il faut le choisir avant l’étude et rapporter la sensibilité.
+:::
+
+## Quiz
+
+1. Sous H₁, l’a priori de l’application porte sur :
+   a) l’ordonnée α ; b) la pente β en points ; c) la pente standardisée θ.
+2. Avec *r* = 0,354, la probabilité a priori que |θ| < 0,354 est de :
+   a) 25 % ; b) 50 % ; c) 95 %.
+3. Une échelle plus large, avec une pente observée faible :
+   a) augmente BF₁₀ ; b) diminue BF₁₀ ; c) ne change pas BF₁₀.
+4. Le passage des heures aux minutes change :
+   a) BF₁₀ ; b) la pente standardisée ; c) la pente en points.
+5. Les a priori de α et σ :
+   a) diffèrent sous H₀ et H₁ ; b) sont identiques sous H₀ et H₁ ; c) n’existent que sous H₁.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **c.**
+2. **b.**
+3. **b.**
+4. **c.**
+5. **b.**
+:::

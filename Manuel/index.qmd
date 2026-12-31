@@ -1,0 +1,88 @@
+# Introduction {.unnumbered}
+
+```{r}
+#| include: false
+source("_common.R")
+```
+
+::: {.content-visible when-format="html"}
+```{=html}
+<img src="cover.png"
+     alt="Couverture du manuel Régression linéaire simple : l’approche bayésienne"
+     style="float: right;
+            width: 220px;
+            max-width: 35%;
+            height: auto;
+            margin: 0 0 1.2rem 1.5rem;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.18);">
+```
+:::
+
+
+> Les étudiants qui étudient davantage réussissent-ils mieux ? De combien de points un examen progresse-t-il, en moyenne, pour chaque heure d’étude ? Ce gain vaut-il une campagne d’incitation ? Et les données soutiennent-elles vraiment l’existence d’un lien ?
+
+La régression linéaire simple décrit comment une variable *y* varie, en moyenne, avec une autre variable *x*. C’est l’un des outils les plus utilisés en sciences sociales, en éducation et en santé. On l’enseigne habituellement avec les **moindres carrés** (MCO) et le test *t* de la pente, qui répond à une question précise : les données sont-elles compatibles avec une pente nulle ? Ce manuel accompagne l’application [**BayesReg**](https://shiny.dcstats.org/BayesReg), qui analyse les mêmes données de deux façons : par les moindres carrés et par l’approche bayésienne. Il montre ce que chacune permet de dire, et ce qu’elle ne permet pas de dire.
+
+L’approche bayésienne répond à trois questions distinctes, que le test de la pente confond souvent :
+
+1. **Dans quel sens va la pente, et quelle est sa taille plausible ?** La distribution a posteriori de la pente y répond, avec un intervalle crédible.
+2. **La pente compte-t-elle en pratique ?** On calcule la probabilité qu’elle dépasse une pente jugée utile, ou qu’elle reste dans une région d’équivalence.
+3. **Les données soutiennent-elles davantage l’absence de lien ou une pente non nulle ?** Le facteur de Bayes BF₁₀ compare les deux modèles.
+
+## Objectifs
+
+À la fin du parcours, vous pourrez :
+
+- formuler une question de régression sous la forme de trois questions distinctes ;
+- décrire le modèle de l’application et le rôle de l’a priori sur la pente standardisée ;
+- calculer et interpréter la droite des moindres carrés, la corrélation et le R² ;
+- interpréter l’intervalle crédible de la pente, la probabilité d’une pente utile et celle d’une équivalence pratique ;
+- lire un facteur de Bayes comme un rapport de deux hauteurs de densité ;
+- prédire la moyenne et le score d’un nouvel individu, en distinguant les deux incertitudes ;
+- repérer un point influent et mesurer son effet sur les conclusions ;
+- comparer l’analyse bayésienne aux moindres carrés, sur une étude et sur des études répétées, et planifier un effectif ;
+- examiner la sensibilité des conclusions à l’a priori et rédiger un compte rendu complet et nuancé.
+
+## L’application en bref
+
+Le manuel se lit avec l’application [**BayesReg**](https://shiny.dcstats.org/BayesReg) ouverte à côté : chaque notion y est mise à l’essai, et les encadrés 🖥️ **Dans l’application** indiquent quoi régler et où regarder. La colonne de gauche contient les réglages ; sept onglets, dont deux à sous-onglets, organisent l’analyse (@tbl-app-bref).
+
+| Réglage ou onglet | Rôle |
+|:--|:--|
+| **Données** (colonne de gauche) | **Scénario**, **Résumés** (n, moyennes, écarts-types, corrélation), **Simuler un échantillon** ou **Charger un fichier** (CSV) ; **Exclure une observation**. |
+| **Échelle de l’a priori** | Moyenne (0,354), large (0,5), très large (0,707) ou personnalisée. |
+| **Pente utile** | La pente jugée importante en pratique, qui délimite aussi la région d’équivalence (ROPE). |
+| **Niveau des intervalles**, **Probabilité a priori de H₁** | Le niveau des intervalles et le point de départ des probabilités des modèles. |
+| **Introduction** | Choisir un scénario et le charger. |
+| **Données** | Résumés, nuage de points et droite des moindres carrés. |
+| **Analyse** | **Résultats** (pente, intervalle crédible, pente utile, ROPE, R², probabilités des modèles), **Facteur de Bayes** (Savage–Dickey, robustesse), **Prédiction**, **Comparaison aux MCO** et **Calcul**. |
+| **Diagnostics** | Résidus, levier, distance de Cook ; effet d’une observation. |
+| **Simulations** | **Répéter l’étude**, **Planifier l’effectif** et **Au fil des participants** (avec une règle d’arrêt). |
+| **Compte rendu** | Un paragraphe de compte rendu généré à partir des réglages, à compléter. |
+| **À vous de conclure** | Dix activités avec corrigés calculés. |
+
+: Réglages et onglets de l’application {#tbl-app-bref}
+
+Sous chaque graphique, le lien **⬇ Télécharger (PNG)** enregistre une version haute résolution du graphique affiché, et les liens 📖 renvoient à la section correspondante du manuel.
+
+![La colonne de réglages de l’application](images/app-panneau.png){#fig-app-panneau width="32%"}
+
+## Le cas de référence
+
+Le fil conducteur du manuel est le premier scénario de l’application, **Une pente prometteuse, mais de quelle ampleur ?** Une conseillère pédagogique a relevé, pour `r ST$n` étudiants, les heures d’étude par semaine et le score à l’examen final ; l’équipe juge qu’une heure de plus doit rapporter au moins `r REF$seuil` point pour justifier une campagne d’incitation. Les moindres carrés donnent une pente de `r nb(OLS$b)` point par heure, avec *p* = `r nb(OLS$p, 3)` ; l’analyse bayésienne estime la pente à `r nb(RES$beta)` et donne BF₁₀ = `r bfm(RES$log_bf)`. Le chapitre 1 présente ce cas en détail.
+
+Les données des scénarios sont fixes : tout le monde obtient les mêmes résultats. Les simulations (échantillon simulé, études répétées, étude suivie) utilisent une **graine** ; les exemples du manuel prennent la graine 2026. La même graine et les mêmes réglages redonnent exactement les mêmes résultats.
+
+## Comment utiliser ce manuel
+
+Chaque chapitre comporte des objectifs, une idée centrale, des figures calculées avec le moteur de l’application, des encadrés **🖥️ Dans l’application**, un atelier guidé suivi de ses résultats de référence, des exercices et un court quiz. Les nombres s’écrivent avec une virgule décimale ; ils sont arrondis pour la lecture.
+
+Le chapitre [Pourquoi une régression bayésienne ?](#sec-pourquoi) présente l’intérêt de l’approche et ce qu’elle demande. Les chapitres 1 à 5 construisent ensuite l’analyse bayésienne pas à pas ; les chapitres 6 et 7 portent sur la prédiction et les diagnostics ; le chapitre 8 compare l’analyse aux moindres carrés, sur une étude et sur des études simulées ; les chapitres 9 et 10 portent sur la sensibilité et la rédaction ; le chapitre 11 rassemble des exercices de synthèse. L’annexe détaille les formules et montre comment refaire les calculs dans R.
+
+::: {.callout-note title="Le modèle de l’application"}
+BayesReg utilise la régression bayésienne de @rouder2012 et @liang2008, celle de JASP et du package R BayesFactor [@morey2024] : un a priori de Cauchy porte sur la **pente standardisée**, à la manière de @zellner1980. Les facteurs de Bayes de l’application sont identiques à ceux de BayesFactor, et les lois a posteriori sont calculées exactement, sans tirage aléatoire.
+:::
+
+## Quelques repères de lecture
+
+@rouder2012 présentent les facteurs de Bayes par défaut en régression ; @liang2008 en donnent les fondements mathématiques. @wagenmakers2010 expliquent le rapport de Savage–Dickey ; @lee2013 et @mcelreath2020 offrent une introduction plus large à la modélisation bayésienne. @kruschke2018 discute la région d’équivalence et @lakens2017 son pendant fréquentiste ; @cook1977 introduit la distance qui porte son nom.

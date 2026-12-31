@@ -1,0 +1,74 @@
+project:
+  type: book
+  resources:
+    - donnees/*.csv
+
+lang: fr
+bibliography: references.bib
+nocite: |
+  @*
+
+execute:
+  echo: false
+  warning: false
+  message: false
+  freeze: auto
+
+crossref:
+  fig-title: Figure
+  tbl-title: Tableau
+  fig-prefix: figure
+  tbl-prefix: tableau
+  sec-prefix: section
+
+filters:
+  - outils/emoji-pdf.lua
+
+book:
+  sidebar:
+    header: "[🖥️ Ouvrir l’application](https://shiny.dcstats.org/BayesReg/){.lien-app target=\"_blank\" style=\"display: inline-block; font-size: 1.05rem; font-weight: 600; line-height: 1.4; padding: .45rem .8rem; border-radius: .4rem; background: #0a58ca; color: #fff; text-decoration: none;\"}"
+  title: "La régression linéaire simple"
+  subtitle: "L’approche bayésienne"
+  author: "Daniel Coulombe"
+  date: "2026"
+  downloads: [pdf, epub]
+  chapters:
+    - index.qmd
+    - 00-pourquoi.qmd
+    - 01-question.qmd
+    - 02-modele.qmd
+    - 03-donnees.qmd
+    - 04-pente.qmd
+    - 05-facteur-bayes.qmd
+    - 06-prediction.qmd
+    - 07-diagnostics.qmd
+    - 08-mco.qmd
+    - 09-sensibilite.qmd
+    - 10-compte-rendu.qmd
+    - 11-exercices.qmd
+    - references.qmd
+  appendices:
+    - annexe.qmd
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    number-sections: true
+    fig-align: center
+  pdf:
+    pdf-engine: lualatex
+    include-in-header:
+      text: |
+        \usepackage{newunicodechar}
+        \newunicodechar{ᵉ}{\textsuperscript{e}}
+        \usepackage{graphicx}
+        \usepackage{eso-pic}
+    include-before-body: cover.tex
+  epub:
+    number-sections: true
+    cover-image: cover.png
+    toc: true
+    toc-depth: 2
+    toc-title: "Table des matières"

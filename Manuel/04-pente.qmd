@@ -1,0 +1,191 @@
+# La pente : estimation, pente utile et équivalence {#sec-pente}
+
+```{r}
+#| include: false
+source("_common.R")
+SC <- lapply(names(scenarios), analyser); names(SC) <- names(scenarios)
+s_prior <- R_DEFAUT * OLS$s / ST$sxb                     # échelle de l'a priori, en points par heure
+R90 <- resultats(FIT, REF$seuil, 0.90)
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. lire la distribution a posteriori de la pente et son intervalle crédible ;
+2. expliquer pourquoi l’estimation bayésienne est plus proche de zéro que la pente des moindres carrés ;
+3. calculer et interpréter la probabilité d’une pente utile et celle d’une équivalence pratique (ROPE) ;
+4. interpréter la pente standardisée, le R² a posteriori et l’écart-type résiduel.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Sous H₁, toute l’information sur la pente tient dans une distribution. Son aire au-delà de la pente utile, ou entre −*s* et +*s*, répond directement à la question pratique. L’a priori ramène l’estimation vers zéro, d’autant plus que les données sont peu informatives : c’est une protection contre les pentes spectaculaires obtenues par hasard sur de petits échantillons.
+:::
+
+## La distribution a posteriori de la pente {#sec-posterior-pente}
+
+Sous H₁, l’analyse bayésienne combine l’a priori sur la pente et l’information des données en une **distribution a posteriori** : la répartition de la plausibilité entre toutes les pentes possibles, une fois les données observées (@fig-posterior).
+
+```{r}
+#| label: fig-posterior
+#| fig-cap: "Cas de référence : l’a priori de la pente (traduit en points par heure avec l’écart-type résiduel observé) et la distribution a posteriori. Le trait vertical gris marque la pente des moindres carrés, b = 1,30."
+#| fig-height: 3.4
+x <- seq(-3, 4, length.out = 500)
+dd <- rbind(data.frame(x = x, y = dcauchy(x, 0, s_prior), c = "A priori (Cauchy)"), data.frame(x = x, y = mel_dens(FIT$pente, x), c = "A posteriori"))
+dd$c <- factor(dd$c, levels = c("A priori (Cauchy)", "A posteriori"))
+ggplot(dd, aes(x, y, colour = c, linetype = c)) + geom_vline(xintercept = ST$b, colour = COUL$mco, alpha = .7) + geom_line(linewidth = 1.1) +
+  scale_colour_manual(values = c(COUL$prior, COUL$post), name = NULL) + scale_linetype_manual(values = c(2, 1), name = NULL) +
+  scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Pente β (points par heure d’étude)", y = "Densité")
+```
+
+L’a priori, large et centré sur zéro, admet aussi bien des pentes négatives que positives. Les données le transforment en une distribution beaucoup plus étroite, centrée sur `r nb(RES$beta)` point par heure : c’est la **pente estimée** (la moyenne a posteriori).
+
+Elle est un peu plus petite que la pente des moindres carrés, *b* = `r nb(ST$b)`. C’est l’effet de l’a priori, centré sur une pente nulle : il **rapproche l’estimation de zéro**. Pour chaque valeur de la variance de mélange *g* (chapitre 2), la pente a posteriori est centrée sur *k* × *b*, où *k* = *g*/(1 + *g*) est compris entre 0 et 1. Le facteur de rapprochement moyen vaut ici `r nb(RES$shrink, 3)`, et l’on retrouve $`r nbm(RES$beta, 3)` \approx `r nbm(RES$shrink, 3)` \times `r nbm(ST$b, 3)`$ (onglet **Analyse > Calcul**).
+
+Ce rapprochement dépend de l’information apportée par les données (@tbl-shrink). Avec 8 étudiants, la pente estimée n’est que la moitié de la pente observée ; avec 40 étudiants et un lien net, elle en est très proche.
+
+```{r}
+#| label: tbl-shrink
+#| tbl-cap: "Pente des moindres carrés et pente estimée dans les cinq scénarios (r = 0,354)."
+knitr::kable(data.frame(Scénario = sapply(SC, function(a) a$c$titre), n = sapply(SC, function(a) a$st$n),
+  `Pente MCO b` = sapply(SC, function(a) fmt(a$st$b)), `Pente estimée` = sapply(SC, function(a) fmt(a$z$beta)),
+  `Facteur k moyen` = sapply(SC, function(a) fmt(a$z$shrink, 2)), check.names = FALSE), align = "lrrrr", row.names = FALSE)
+```
+
+::: {.callout-note title="Pourquoi rapprocher de zéro ?"}
+Sur de petits échantillons, les pentes observées varient beaucoup d’une étude à l’autre (chapitre 3) ; les plus spectaculaires sont souvent exagérées par le hasard. Rapprocher l’estimation de zéro compense cette tendance : en moyenne, sur de nombreuses études, les estimations rapprochées se trompent moins que les pentes brutes. C’est la même idée que la régression « ridge » ou les estimateurs de James-Stein.
+:::
+
+## Intervalle crédible et sens de la pente
+
+L’**intervalle crédible** à 95 % est la plage centrale qui contient 95 % de la distribution a posteriori : ici `r intervalle(RES$ic)`. Il se lit directement : *sous H₁, la pente se situe entre `r nb(RES$ic[1])` et `r nb(RES$ic[2])` point par heure avec une probabilité de 95 %*.
+
+L’intervalle de confiance des moindres carrés, `r intervalle(OLS$ic)`, est un peu plus large et décalé vers le haut : il est centré sur *b*, sans rapprochement. Il exclut zéro, l’intervalle crédible l’inclut tout juste. Les deux ne se lisent d’ailleurs pas de la même façon (chapitre 8).
+
+L’aire de la distribution à droite de zéro donne le **sens** de la pente : P(β > 0) = `r pct(RES$p_pos)`. Si un lien existe, il est très probablement positif. Cette probabilité est plus informative que la simple question « l’intervalle contient-il zéro ? » : un intervalle qui frôle zéro peut correspondre à une très forte probabilité de pente positive.
+
+## La pente utile
+
+L’équipe a fixé d’avance une **pente utile** : 1 point par heure. La probabilité que la pente dépasse ce seuil est l’aire de la distribution au-delà de 1 (@fig-app-pente-gain) :
+
+$$P(\beta > 1 \mid \text{données}, H_1) = `r nbm(RES$p_util, 3)`.$$
+
+Il y a donc à peu près une chance sur deux que le gain par heure atteigne ce qui justifierait une campagne d’incitation. Une pente probablement positive n’est pas pour autant une pente utile.
+
+![**Analyse > Résultats**, zone **Pente utile** : l’aire au-delà de 1 point par heure](images/app-pente-gain.png){#fig-app-pente-gain}
+
+## La région d’équivalence (ROPE) {#sec-rope}
+
+À l’inverse, on peut se demander si la pente est **pratiquement nulle** : assez petite, dans un sens ou dans l’autre, pour ne pas compter. On définit une **région d’équivalence** (ROPE, *region of practical equivalence*), ici de −1 à +1 point par heure, et on calcule sa probabilité [@kruschke2018] : `r pct(RES$p_rope)` pour le cas de référence (@fig-app-pente-rope). Les deux aires, pente utile et ROPE, sont complémentaires ici, à `r pct(1 - RES$p_util - RES$p_rope)` près (la probabilité d’une pente inférieure à −1).
+
+![**Analyse > Résultats**, zone **Région d’équivalence (ROPE)**](images/app-pente-rope.png){#fig-app-pente-rope}
+
+Le @tbl-rope applique la même lecture aux cinq scénarios. Une règle de décision simple, proposée par Kruschke, consiste à conclure à l’équivalence pratique quand l’intervalle crédible est **entièrement** dans la ROPE, et à une pente utile quand il est entièrement au-delà du seuil. Sinon, les données ne tranchent pas la question pratique.
+
+```{r}
+#| label: tbl-rope
+#| tbl-cap: "La question pratique dans les cinq scénarios : pente utile et ROPE de ±1 point par heure (r = 0,354)."
+dec <- function(z, s) if (z$ic[1] > -s && z$ic[2] < s) "Équivalence pratique" else if (z$ic[1] > s) "Pente utile" else "Non tranchée"
+knitr::kable(data.frame(Scénario = sapply(SC, function(a) a$c$titre), `Intervalle crédible` = sapply(SC, function(a) intervalle(a$z$ic)),
+  `P(β > 1)` = sapply(SC, function(a) pct(a$z$p_util)), `P(ROPE)` = sapply(SC, function(a) pct(a$z$p_rope)),
+  `Règle intervalle et ROPE` = sapply(SC, function(a) dec(a$z, a$c$seuil)), check.names = FALSE), align = "lcrrl", row.names = FALSE)
+```
+
+Seuls deux scénarios tranchent la question pratique : la pente nette est utile, et le lien de l’enquête de 150 étudiants est pratiquement négligeable. Les trois autres laissent la question ouverte. Pour le point influent, le chapitre 7 montre que la conclusion dépend d’un seul étudiant.
+
+::: {.callout-tip title="Fixer le seuil avant de voir les données"}
+La pente utile et la ROPE relèvent du domaine, pas de la statistique : un gain de 1 point par heure compte-t-il pour l’équipe ? Il faut les fixer **avant** l’analyse, et les justifier. Les choisir après coup pour obtenir la conclusion souhaitée invalide l’analyse.
+:::
+
+## Pente standardisée et R² {#sec-r2}
+
+L’application donne aussi la distribution a posteriori de deux quantités sans unité.
+
+- La **pente standardisée** θ = β *s*ₓ/σ, celle sur laquelle porte l’a priori : `r nb(RES$theta)`, intervalle crédible `r intervalle(RES$ic_theta)`. Une heure-écart-type d’étude de plus (environ `r nb(ST$sxb, 1)` heures) s’accompagne d’environ `r nb(RES$theta, 1)` écart-type résiduel de score en plus.
+- La **part de variance expliquée** R² = θ²/(1 + θ²), version bayésienne du R² [@gelman2019] : médiane a posteriori `r nb(RES$r2, 3)`, intervalle crédible `r intervalle(RES$ic_r2, 3)`.
+
+```{r}
+#| label: fig-r2
+#| fig-cap: "Cas de référence : distribution a posteriori de la part de variance expliquée R². Le trait gris marque le R² observé (0,149)."
+#| fig-height: 3
+cg <- seq(0.0005, 0.6, length.out = 400); F <- r2_cdf(FIT, cg)
+dd <- data.frame(x = cg[-1] - diff(cg) / 2, y = diff(F) / diff(cg))
+ggplot(dd, aes(x, y)) + geom_area(fill = COUL$zone, alpha = .6) + geom_line(colour = COUL$post, linewidth = 1) +
+  geom_vline(xintercept = ST$R2, colour = COUL$mco) + scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) +
+  labs(x = "Part de variance expliquée R²", y = "Densité")
+```
+
+Le R² observé, `r nb(ST$R2, 3)`, surestime systématiquement la part de variance expliquée dans la population, surtout sur de petits échantillons : même sans aucun lien, il est toujours positif. La distribution a posteriori (@fig-r2) corrige ce biais et montre l’incertitude : avec 30 étudiants, la part expliquée peut aller de presque rien à environ un tiers.
+
+Enfin, l’**écart-type résiduel** σ a pour médiane a posteriori `r nb(RES$sigma[1])` points, intervalle crédible `r intervalle(RES$sigma[2:3])` : c’est l’écart typique d’un score par rapport à la droite.
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- Dans **Analyse > Résultats**, le bilan donne la pente estimée, l’intervalle crédible, P(β > 0), P(β > pente utile) et P(ROPE).
+- Le bouton **Quelle probabilité visualiser ?** alterne entre la zone **Pente utile** et la **Région d’équivalence (ROPE)**. Les tirets orange marquent les limites de la zone ; les pointillés turquoise, les bornes de l’intervalle crédible.
+- La section **Pente standardisée et part de variance expliquée** donne θ, R² et σ avec leurs intervalles (@fig-app-effet).
+:::
+
+![**Analyse > Résultats** : pente standardisée, R² a posteriori et écart-type résiduel](images/app-effet.png){#fig-app-effet}
+
+## Atelier guidé dans l’application {#sec-atelier-4}
+
+1. Chargez le cas de référence. Notez la pente des moindres carrés (**Données**) et la pente estimée (**Analyse > Résultats**). Calculez leur rapport.
+2. Dans **Analyse > Calcul**, section 4, trouvez le facteur de rapprochement moyen. Comparez-le au rapport de l’étape 1.
+3. Dans **Analyse > Résultats**, alternez **Pente utile** et **Région d’équivalence (ROPE)**. Les deux aires ombrées totalisent-elles 100 % ?
+4. Réglez le **Niveau des intervalles** à 90 %. L’intervalle crédible exclut-il zéro ?
+5. Chargez **Aucun lien utile ?**, puis **Un petit échantillon**. Pour chacun, appliquez la règle « intervalle et ROPE ».
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étapes 1 et 2.** *b* = `r nb(ST$b, 3)`, pente estimée `r nb(RES$beta, 3)` : rapport `r nb(RES$beta / ST$b, 3)`, égal au facteur de rapprochement moyen.
+
+**Étape 3.** Non : `r pct(RES$p_util)` + `r pct(RES$p_rope)` = `r pct(RES$p_util + RES$p_rope)`. Le reste est la probabilité d’une pente inférieure à −1.
+
+**Étape 4.** Intervalle à 90 % : `r intervalle(R90$ic)`. Il exclut zéro.
+
+**Étape 5.** Voir le @tbl-rope : l’enquête de 150 étudiants conclut à l’équivalence pratique ; avec 8 étudiants, l’intervalle `r intervalle(SC$petit$z$ic)` déborde des deux côtés de la ROPE.
+:::
+
+## Exercices
+
+**Exercice 1.** Expliquez à un collègue, sans formule, pourquoi la pente estimée (`r nb(RES$beta)`) est plus petite que la pente des moindres carrés (`r nb(ST$b)`).
+
+**Exercice 2.** Dans le cas de référence, P(β > 0) = `r pct(RES$p_pos)` mais l’intervalle crédible à 95 % contient zéro. Est-ce contradictoire ?
+
+**Exercice 3.** L’équipe hésite entre une pente utile de 1 et de 0,5 point par heure. Que change ce choix ? Que ne change-t-il pas ?
+
+**Exercice 4.** Pourquoi le R² observé surestime-t-il la part de variance expliquée dans la population ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. Avant l’étude, on jugeait les petites pentes plus plausibles que les grandes. Avec seulement 30 étudiants, les données ne suffisent pas à écarter complètement cette attente : l’estimation se situe entre la pente observée et zéro, plus près de la pente observée.
+2. Non. L’intervalle laisse 2,5 % de chaque côté ; une probabilité de `r pct(1 - RES$p_pos)` sous zéro place zéro juste à l’intérieur. Les deux résultats disent la même chose : une pente positive est très probable, sans être certaine.
+3. Il change P(β > seuil) et P(ROPE), qui ne mesurent que des aires sous la même courbe. La distribution a posteriori, l’intervalle et BF₁₀ restent identiques.
+4. Le R² observé capte aussi les fluctuations dues au hasard, qui suivent toujours un peu la droite ajustée : il est positif même sans lien réel, et d’autant plus que *n* est petit.
+:::
+
+::: {.callout-important title="À retenir"}
+1. La distribution a posteriori de la pente résume, sous H₁, tout ce que l’on sait de β après les données.
+2. L’a priori rapproche l’estimation de zéro, d’autant plus que les données sont peu informatives.
+3. L’intervalle crédible contient la pente avec la probabilité indiquée ; P(β > 0) en donne le sens.
+4. P(β > pente utile) et P(ROPE) répondent à la question pratique ; seuil et ROPE se fixent avant l’analyse.
+5. Le R² a posteriori corrige la surestimation du R² observé et montre son incertitude.
+:::
+
+## Quiz
+
+1. La pente estimée est plus proche de zéro que *b* parce que :
+   a) les moindres carrés se trompent ; b) l’a priori est centré sur zéro ; c) le R² est faible.
+2. Le rapprochement vers zéro est le plus fort :
+   a) avec 8 observations ; b) avec 150 observations ; c) il ne dépend pas de *n*.
+3. P(ROPE) = 99,9 % et un intervalle crédible entièrement dans la ROPE signifient :
+   a) une pente exactement nulle ; b) une pente pratiquement négligeable ; c) une pente utile.
+4. Changer la pente utile modifie :
+   a) l’intervalle crédible ; b) BF₁₀ ; c) P(β > seuil).
+5. Le R² a posteriori est en général :
+   a) plus grand que le R² observé ; b) plus petit que le R² observé ; c) égal au R² observé.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **a.**
+3. **b.**
+4. **c.**
+5. **b.**
+:::

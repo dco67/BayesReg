@@ -1,0 +1,178 @@
+# Poser la question {#sec-question}
+
+```{r}
+#| include: false
+source("_common.R")
+R05 <- resultats(FIT, 0.5)
+R80 <- resultats(FIT, REF$seuil, niveau = 0.80)
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. définir la pente β et l’ordonnée α d’une droite de régression, et interpréter le signe de β ;
+2. distinguer les trois questions que pose une régression simple ;
+3. associer chaque question au résultat de l’application qui y répond ;
+4. charger un scénario et lire une première conclusion.
+:::
+
+::: {.callout-important title="Idée centrale"}
+« Y a-t-il un lien ? » cache trois questions : le **sens et la taille** de la pente, son **importance pratique**, et le **soutien relatif** à l’absence de lien. Elles ont des réponses différentes, qui peuvent sembler se contredire : une pente probablement positive peut coexister avec un facteur de Bayes qui ne départage guère les modèles.
+:::
+
+## La situation
+
+Une conseillère pédagogique a relevé, pour `r ST$n` étudiants, deux variables : le nombre d’**heures d’étude** par semaine (*x*) et le **score** à l’examen final, sur 100 (*y*). Elle veut savoir si le score augmente avec le temps d’étude, et de combien. L’équipe juge qu’une heure de plus doit rapporter au moins `r REF$seuil` point pour justifier une campagne d’incitation à l’étude.
+
+| Variable | Moyenne | Écart-type | Minimum | Maximum |
+|:--|--:|--:|--:|--:|
+| *x* · Heures d’étude par semaine | `r nb(ST$mx)` | `r nb(ST$sx)` | `r nb(min(REF$x), 1)` | `r nb(max(REF$x), 1)` |
+| *y* · Score à l’examen | `r nb(ST$my)` | `r nb(ST$sy)` | `r nb(min(REF$y), 1)` | `r nb(max(REF$y), 1)` |
+
+: Le cas de référence : `r ST$n` étudiants {#tbl-cas}
+
+Le modèle de régression simple décrit le score **moyen** des étudiants qui étudient *x* heures par une droite :
+
+$$\text{score moyen} = \alpha + \beta\, x .$$
+
+La **pente** β est le changement du score moyen pour une heure d’étude de plus ; l’**ordonnée à l’origine** α est le score moyen prévu pour zéro heure. Une pente positive signifie que le score moyen augmente avec le temps d’étude ; une pente nulle, qu’il n’en dépend pas. La pente réelle reste inconnue : la pente observée sur ces `r ST$n` étudiants, `r nb(ST$b)`, n’en est qu’une estimation, et un autre échantillon aurait donné une autre droite.
+
+```{r}
+#| label: fig-cas
+#| fig-cap: "Le cas de référence : chaque point est un étudiant. La droite est celle des moindres carrés (chapitre 3) ; les points s’en écartent beaucoup."
+#| fig-height: 3.4
+dd <- data.frame(x = REF$x, y = REF$y)
+ggplot(dd, aes(x, y)) + geom_smooth(method = "lm", formula = y ~ x, se = FALSE, colour = COUL$mco, linewidth = 1) +
+  geom_point(colour = COUL$point, size = 2.2, alpha = .85) +
+  scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Heures d’étude par semaine", y = "Score à l’examen")
+```
+
+La @fig-cas montre deux choses. La droite monte : les étudiants qui étudient davantage obtiennent, **en moyenne**, de meilleurs scores. Mais les points s’en écartent beaucoup, de `r nb(OLS$s, 0)` points environ : à temps d’étude égal, les scores varient fortement d’un étudiant à l’autre. La pente est un énoncé sur des moyennes, pas sur chaque étudiant.
+
+::: {.callout-note title="Pourquoi pas simplement la corrélation ?"}
+La corrélation observée vaut *r* = `r nb(ST$r)`. Elle mesure la force du lien sans unité. La pente, elle, s’exprime dans les unités du problème : des **points d’examen par heure d’étude**. C’est elle qui permet de comparer le lien à un gain jugé utile. Les deux sont liées : $b = r \times s_y / s_x$ (chapitre 3).
+:::
+
+## Trois questions à garder distinctes
+
+| Question | Résultat à lire | Où dans l’application |
+|:--|:--|:--|
+| Dans quel sens va la pente et quelle est sa taille plausible ? | La pente estimée, l’intervalle crédible et la probabilité que β soit positive, sous H₁. | **Analyse > Résultats** (chapitre 4) |
+| La pente a-t-elle une importance pratique ? | La probabilité de dépasser la pente utile, ou celle de rester dans la région d’équivalence (ROPE), sous H₁. | **Analyse > Résultats** (chapitre 4) |
+| Les données soutiennent-elles davantage l’absence de lien ou une pente non nulle ? | Le facteur de Bayes BF₁₀, qui compare H₁ à H₀. | **Analyse > Facteur de Bayes** (chapitre 5) |
+
+: Trois questions, trois résultats {#tbl-questions}
+
+Les deux premières questions se posent **à l’intérieur** du modèle H₁, où β peut prendre n’importe quelle valeur. La troisième compare H₁ au modèle H₀, où β vaut exactement zéro. C’est pourquoi l’application précise « sous H₁ » pour les probabilités sur la pente.
+
+## Une première lecture
+
+Avec le cas de référence chargé, l’onglet **Analyse > Résultats** affiche le bilan de la @fig-app-resultats :
+
+- **Sens et taille.** La pente estimée est de `r nb(RES$beta)` point par heure, avec un intervalle crédible à 95 % de `r intervalle(RES$ic)`. La probabilité d’une pente positive est de `r pct(RES$p_pos)`.
+- **Importance pratique.** La probabilité de dépasser `r REF$seuil` point par heure est de `r pct(RES$p_util)` ; celle de rester entre −`r REF$seuil` et +`r REF$seuil` est de `r pct(RES$p_rope)`.
+- **Lien ou absence de lien.** BF₁₀ = `r bfm(RES$log_bf)` : les données sont environ deux fois plus probables avec une pente que sans, un soutien anecdotique. Avec des probabilités a priori égales, P(H₁ | données) = `r pct(prob_h1(RES$log_bf, 0.5))`.
+
+Ces trois réponses ne se contredisent pas. Si l’on admet qu’il existe un lien (H₁), il est très probablement positif, mais il n’y a qu’une chance sur deux qu’il atteigne le gain jugé utile. Quant à savoir s’il existe un lien **plutôt que** pas de lien du tout, ces `r ST$n` observations ne le tranchent pas nettement, même si le test des moindres carrés est significatif (*p* = `r nb(OLS$p, 3)`).
+
+![Le bilan de **Analyse > Résultats** pour le cas de référence](images/app-resultats.png){#fig-app-resultats}
+
+::: {.callout-warning title="Ce que l’étude permet d’affirmer"}
+Ces données sont **observationnelles** : on n’a pas assigné au hasard un temps d’étude à chaque étudiant. Une pente positive ne prouve donc pas qu’étudier une heure de plus **cause** un gain de score. Les étudiants qui étudient davantage peuvent différer aussi par leur motivation, leurs acquis antérieurs ou leur emploi du temps. La pente décrit une association ; l’interpréter comme un effet demande un plan d’étude approprié ou d’autres arguments.
+:::
+
+## Passer d’une question à un onglet
+
+| Onglet | Ce que vous y faites |
+|:--|:--|
+| **Introduction** | Choisir un cas et charger ses données et réglages de départ (@fig-app-introduction). |
+| **Données** | Vérifier les résumés, regarder le nuage de points et la droite des moindres carrés. |
+| **Analyse** | Analyser les données chargées, en cinq sous-onglets. **Résultats** : lire la conclusion, visualiser la pente utile ou la ROPE, consulter la pente standardisée, le R² et les probabilités des modèles. **Facteur de Bayes** : voir BF₁₀ comme un rapport de deux hauteurs et vérifier sa robustesse. **Prédiction** : prévoir le score moyen et celui d’un nouvel étudiant. **Comparaison aux MCO** : confronter les deux analyses. **Calcul** : relier les équations aux valeurs du cas en cours. |
+| **Diagnostics** | Examiner les résidus, repérer un point influent et mesurer son effet. |
+| **Simulations** | Explorer des études imaginaires, indépendantes des données chargées : **Répéter l’étude**, **Planifier l’effectif**, **Au fil des participants**. |
+| **Compte rendu** | Obtenir un paragraphe de compte rendu à partir des réglages en cours, à compléter et à copier. |
+| **À vous de conclure** | Prédire l’effet d’un réglage, faire la manipulation et dévoiler le corrigé. |
+
+: Les onglets de l’application {#tbl-onglets}
+
+![L’onglet **Introduction**, premier scénario sélectionné](images/app-introduction.png){#fig-app-introduction}
+
+### Quel réglage changer ?
+
+- **Données.** Elles décrivent les observations : un scénario, des résumés, un échantillon simulé ou un fichier. **Exclure une observation** retire un point de toutes les analyses (chapitre 7).
+- **Échelle de l’a priori.** Elle décrit la force des liens jugés plausibles avant l’étude (chapitre 2). Elle agit surtout sur le facteur de Bayes.
+- **Pente utile.** Elle déplace la frontière de la pente utile et les deux limites de la ROPE. La distribution a posteriori et le facteur de Bayes restent identiques.
+- **Niveau des intervalles.** Il règle la masse de l’intervalle crédible et la couverture de l’intervalle de confiance. À 95 %, le test bilatéral est lu au seuil de 5 %.
+- **Probabilité a priori de H₁.** Elle ne change que P(H₁ | données), pas le facteur de Bayes.
+
+::: {.callout-tip title="Une exploration à la fois"}
+Partez des réglages d’un cas, changez une seule valeur et notez ce qui bouge. Vous pourrez ainsi expliquer quel réglage a produit le changement.
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+L’application s’ouvre sur le cas de référence. Le bouton **Charger le scénario et voir les résultats** applique les données et les réglages du scénario choisi à tous les onglets, puis ouvre **Analyse > Résultats**. Le titre du scénario chargé reste affiché en haut de la colonne de gauche. L’encadré **Que puis-je conclure ici ?** traduit les nombres en phrases et se met à jour à chaque réglage.
+:::
+
+## Atelier guidé dans l’application {#sec-atelier-1}
+
+1. Dans **Introduction**, choisissez **Une pente prometteuse, mais de quelle ampleur ?** et cliquez sur **Charger le scénario et voir les résultats**. Vérifiez dans la colonne de gauche : échelle moyenne (0,354), pente utile de 1, niveau de 95 %.
+2. Avant de lire l’encadré **Que puis-je conclure ici ?**, formulez votre propre réponse aux trois questions.
+3. Ramenez la **Pente utile** à 0,5. Quels résultats changent ? Lesquels restent identiques ?
+4. Revenez à 1 et réglez le **Niveau des intervalles** à 80 %. Que devient l’intervalle crédible ?
+5. Réglez la **Probabilité a priori de H₁** à 0,2. Que devient P(H₁ | données) ? Et BF₁₀ ?
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 2.** Pente estimée `r nb(RES$beta)`, intervalle `r intervalle(RES$ic)`, pente positive `r pct(RES$p_pos)`, pente supérieure à 1 `r pct(RES$p_util)`, BF₁₀ = `r bfm(RES$log_bf)`.
+
+**Étape 3.** P(β > 0,5) passe à `r pct(R05$p_util)` et la ROPE [−0,5 ; 0,5] ne contient plus que `r pct(R05$p_rope)` de la distribution. La pente estimée, l’intervalle, P(β > 0) et BF₁₀ ne changent pas : le seuil ne modifie que les **régions** dont on calcule l’aire.
+
+**Étape 4.** L’intervalle à 80 % est `r intervalle(R80$ic)`, plus étroit : il contient une moindre part de la distribution. Il exclut maintenant zéro.
+
+**Étape 5.** P(H₁ | données) = `r pct(prob_h1(RES$log_bf, 0.2))` ; BF₁₀ reste `r bfm(RES$log_bf)`. Le facteur de Bayes mesure ce que les données changent ; la probabilité a posteriori dépend aussi du point de départ.
+:::
+
+## Exercices
+
+**Exercice 1.** Dans le cas de référence, que signifierait une pente β négative ? Et une pente de 2 ?
+
+**Exercice 2.** L’équipe affirme : « P(β > 0) = `r pct(RES$p_pos)`, donc les données soutiennent fortement l’existence d’un lien. » Qu’en pensez-vous ?
+
+**Exercice 3.** Une étudiante a étudié 10 heures et obtenu 56. Contredit-elle la pente positive ?
+
+**Exercice 4.** La droite prédit un score moyen de `r nb(ST$a, 1)` pour zéro heure d’étude. Faut-il interpréter ce nombre ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. Une pente négative : le score moyen baisserait quand le temps d’étude augmente. Une pente de 2 : chaque heure de plus s’accompagnerait, en moyenne, de 2 points de plus.
+2. Elle confond deux questions. P(β > 0) se calcule **sous H₁** : elle suppose qu’un lien existe et en donne le sens. Le soutien relatif à H₁ contre H₀ est donné par BF₁₀ = `r bfm(RES$log_bf)`, un soutien anecdotique seulement.
+3. Non. La pente décrit le score **moyen** ; avec un écart-type résiduel d’environ `r nb(OLS$s, 0)` points, des étudiants très au-dessous ou au-dessus de la droite sont attendus.
+4. Avec prudence. Seuls `r sum(REF$x < 2)` étudiants ont étudié moins de 2 heures ; prédire à 0 heure est une **extrapolation** (chapitre 6). L’ordonnée sert surtout à placer la droite.
+:::
+
+::: {.callout-important title="À retenir"}
+1. La pente β est le changement du score moyen pour une unité de *x* de plus ; la pente observée n’en est qu’une estimation.
+2. Trois questions distinctes : le sens et la taille, l’importance pratique, le soutien relatif à l’absence de lien.
+3. Les probabilités sur la pente se calculent sous H₁ ; BF₁₀ compare H₁ à H₀.
+4. Une pente « significative » peut correspondre à un facteur de Bayes modeste.
+5. Avec des données observationnelles, la pente décrit une association, pas un effet causal.
+:::
+
+## Quiz
+
+1. Dans BayesReg, une pente β positive signifie :
+   a) que *y* moyen diminue quand *x* augmente ; b) que *y* moyen augmente quand *x* augmente ; c) que chaque individu progresse.
+2. La probabilité que la pente dépasse la pente utile se calcule :
+   a) sous H₀ ; b) sous H₁ ; c) sans modèle.
+3. Changer la pente utile modifie :
+   a) BF₁₀ ; b) l’intervalle crédible ; c) la probabilité de dépasser le seuil et celle de la ROPE.
+4. Dans le cas de référence, *p* = `r nb(OLS$p, 3)` et BF₁₀ = `r bfm(RES$log_bf)`. Cela signifie que :
+   a) les deux analyses se contredisent ; b) le test rejette β = 0, mais les données ne soutiennent que faiblement H₁ ; c) le lien est démontré.
+5. Changer la probabilité a priori de H₁ modifie :
+   a) BF₁₀ ; b) P(H₁ | données) ; c) la pente estimée.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **b.**
+3. **c.**
+4. **b.** Les deux résultats répondent à des questions différentes (chapitre 8).
+5. **b.**
+:::

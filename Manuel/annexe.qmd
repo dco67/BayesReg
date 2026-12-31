@@ -1,0 +1,113 @@
+# Annexe : formules et calculs {#sec-annexe}
+
+```{r}
+#| include: false
+source("_common.R")
+suppressMessages(library(BayesFactor))
+```
+
+Cette annexe rassemble les formules utilisées par l’application et montre comment refaire les calculs dans R.
+
+## Le modèle complet
+
+Pour les observations $i = 1, \ldots, n$, avec $\bar x$ la moyenne des $x_i$ :
+
+$$y_i = \alpha + \beta\,(x_i - \bar x) + e_i, \qquad e_i \sim \mathcal{N}(0,\ \sigma^2) \ \text{indépendants}.$$
+
+Notons $S_{xx} = \sum (x_i - \bar x)^2$, $S_{yy} = \sum (y_i - \bar y)^2$, $S_{xy} = \sum (x_i - \bar x)(y_i - \bar y)$, $b = S_{xy}/S_{xx}$, $R^2 = S_{xy}^2/(S_{xx} S_{yy})$ et $s_x^2 = S_{xx}/n$. Les a priori sont :
+
+$$p(\alpha) \propto 1, \qquad p(\sigma^2) \propto \frac{1}{\sigma^2}, \qquad H_1 : \ \theta = \frac{\beta\, s_x}{\sigma} \sim \text{Cauchy}(0,\ r), \qquad H_0 : \ \beta = 0 .$$
+
+## La loi de Cauchy comme mélange (a priori g de Zellner–Siow)
+
+Une loi de Cauchy d’échelle *r* est un mélange de lois normales. L’a priori de H₁ s’écrit donc [@zellner1980; @liang2008] :
+
+$$\beta \mid g, \sigma^2 \sim \mathcal{N}\!\left(0,\ g\,\frac{\sigma^2}{S_{xx}}\right), \qquad g \sim \text{IG}\!\left(\frac{1}{2},\ \frac{n r^2}{2}\right).$$
+
+En effet, $\theta \mid g \sim \mathcal{N}(0, g/n)$ et $g/n \sim \text{IG}(1/2, r^2/2)$, ce qui donne $\theta \sim \text{Cauchy}(0, r)$.
+
+## Le facteur de Bayes
+
+En intégrant α, σ² et β pour *g* fixé, puis *g*, on obtient [@liang2008; @rouder2012] :
+
+$$\mathrm{BF}_{10} = \int_0^\infty (1 + g)^{(n-2)/2}\,\big(1 + g\,(1 - R^2)\big)^{-(n-1)/2}\, p(g)\, dg .$$
+
+Le facteur de Bayes ne dépend des données qu’à travers *n* et *R*². L’application calcule cette intégrale numériquement, sur l’échelle de $\log g$, par morceaux autour du mode. Avec une corrélation observée nulle, $\mathrm{BF}_{10} = \int (1 + g)^{-1/2} p(g)\, dg$, d’autant plus petit que *n* est grand : c’est le minimum de la figure du chapitre 5.
+
+## Les lois a posteriori
+
+La loi a posteriori de *g* est proportionnelle à l’intégrande :
+
+$$p(g \mid \text{données}) \propto (1 + g)^{(n-2)/2}\,\big(1 + g\,(1 - R^2)\big)^{-(n-1)/2}\, p(g).$$
+
+L’application la discrétise sur une grille de 400 valeurs de $\log g$. Pour *g* fixé, avec $k = g/(1 + g)$ et $S_g = S_{yy}(1 - k R^2)$ :
+
+$$\sigma^2 \mid g, \text{données} \sim \text{IG}\!\left(\frac{n-1}{2},\ \frac{S_g}{2}\right), \qquad \beta \mid \sigma^2, g, \text{données} \sim \mathcal{N}\!\left(k\, b,\ k\,\frac{\sigma^2}{S_{xx}}\right),$$
+
+et donc, en intégrant σ²,
+
+$$\beta \mid g, \text{données} \sim t_{n-1}\!\left(k\, b,\ \frac{k\, S_g}{(n-1)\, S_{xx}}\right).$$
+
+La loi a posteriori de β est un mélange de ces lois de Student, pondéré par $p(g \mid \text{données})$. Les quantiles (intervalles crédibles) s’obtiennent en résolvant numériquement $F(x) = p$, où *F* est la fonction de répartition du mélange. La pente standardisée θ = β *s*ₓ/σ est un mélange de lois normales $\mathcal{N}(k\, b\, s_x/\sigma,\ k/n)$ sur la grille de *g* et 60 quantiles de σ ; le R² a posteriori est $\theta^2/(1 + \theta^2)$, et ses quantiles se déduisent de ceux de |θ|.
+
+Pour la droite et la prédiction en $x_0$, avec $d = x_0 - \bar x$ :
+
+$$\mu(x_0) \mid g \sim t_{n-1}\!\left(\bar y + k\, b\, d,\ \frac{S_g}{n-1}\left(\frac{1}{n} + k\,\frac{d^2}{S_{xx}}\right)\right), \qquad y_\text{nouveau} \mid g \sim t_{n-1}\!\left(\bar y + k\, b\, d,\ \frac{S_g}{n-1}\left(1 + \frac{1}{n} + k\,\frac{d^2}{S_{xx}}\right)\right).$$
+
+Les probabilités utiles en découlent :
+
+$$P(\beta > 0), \quad P(\beta > s), \quad P(-s < \beta < s), \quad \mathrm{BF}_{+0} = \mathrm{BF}_{10} \times \frac{P(\beta > 0 \mid \text{données}, H_1)}{0{,}5}, \quad \frac{P(H_1 \mid \text{données})}{P(H_0 \mid \text{données})} = \mathrm{BF}_{10} \frac{P(H_1)}{P(H_0)} .$$
+
+Le rapport de Savage–Dickey [@wagenmakers2010] donne la hauteur a posteriori de θ en 0 : $p(\theta = 0 \mid \text{données}) = p(\theta = 0 \mid H_1)/\mathrm{BF}_{10}$, avec $p(\theta = 0 \mid H_1) = 1/(\pi r)$.
+
+## Les moindres carrés
+
+$$b = \frac{S_{xy}}{S_{xx}}, \quad a = \bar y - b\,\bar x, \quad s^2 = \frac{S_{yy}(1 - R^2)}{n - 2}, \quad \mathrm{ET}(b) = \frac{s}{\sqrt{S_{xx}}}, \quad t = \frac{b}{\mathrm{ET}(b)} \ \text{à} \ n - 2 \ \text{ddl}.$$
+
+L’intervalle de confiance de la pente est $b \pm t_{1-\alpha/2,\, n-2}\, \mathrm{ET}(b)$. En $x_0$, l’intervalle de confiance de la moyenne et l’intervalle de prédiction utilisent les erreurs types $s\sqrt{1/n + (x_0 - \bar x)^2/S_{xx}}$ et $s\sqrt{1 + 1/n + (x_0 - \bar x)^2/S_{xx}}$. Le levier vaut $h_i = 1/n + (x_i - \bar x)^2/S_{xx}$ ; la distance de Cook, $D_i = \frac{e_i^2}{2 s^2} \frac{h_i}{(1 - h_i)^2}$ [@cook1977].
+
+## Reproduire les calculs dans R
+
+### Avec le package BayesFactor
+
+Le facteur de Bayes de l’application est celui de `regressionBF()` du package BayesFactor [@morey2024], avec l’échelle `rscaleCont = "medium"` (√2/4) :
+
+```{r}
+#| echo: true
+library(BayesFactor)
+donnees <- data.frame(heures = scenarios$modeste$x, score = scenarios$modeste$y)
+bf <- regressionBF(score ~ heures, data = donnees, rscaleCont = sqrt(2) / 4, progress = FALSE)
+exp(bf@bayesFactor$bf)                       # BF10
+```
+
+À partir des seuls résumés, `linearReg.R2stat(N, p = 1, R2, rscale)` donne le même résultat ; `posterior(bf, iterations = 10000)` fournit des tirages de la loi a posteriori. Le @tbl-verif compare l’application et BayesFactor pour les cinq scénarios.
+
+```{r}
+#| label: tbl-verif
+#| tbl-cap: "BF₁₀ de l’application et de BayesFactor (r = 0,354)."
+knitr::kable(do.call(rbind, lapply(names(scenarios), function(k) { c <- scenarios[[k]]; s <- statistiques(resumer(c$x, c$y))
+  b <- regressionBF(y ~ x, data = data.frame(x = c$x, y = c$y), rscaleCont = R_DEFAUT, progress = FALSE)
+  data.frame(Scénario = c$titre, n = s$n, `BayesReg` = fmt_bf(log_bf_reg(s$R2, s$n, R_DEFAUT)), BayesFactor = fmt_bf(b@bayesFactor$bf), check.names = FALSE) })),
+  align = "lrrr", row.names = FALSE)
+```
+
+JASP utilise les mêmes calculs : sa régression linéaire bayésienne, avec l’a priori JZS par défaut, donne les mêmes facteurs de Bayes.
+
+### Avec le moteur de l’application
+
+Le fichier `global.R` de l’application (copié dans `_moteur.R` pour ce manuel) contient toutes les fonctions. Par exemple, pour le cas de référence :
+
+```{r}
+#| echo: true
+c0 <- scenarios$modeste
+st <- statistiques(resumer(c0$x, c0$y))
+fit <- ajuster(st, r = sqrt(2) / 4)
+res <- resultats(fit, seuil = 1)
+c(pente = res$beta, ic = res$ic, p_utile = res$p_util, BF10 = exp(res$log_bf))
+```
+
+`mel_moyenne_x()` et `mel_prediction_x()` donnent les prédictions, `diagnostics()` les résidus, leviers et distances de Cook, et `repeter_etudes()`, `planifier()`, `suivre_etude()` et `sequentiel()` les simulations, avec la même graine que l’application.
+
+## Pour aller plus loin
+
+@rouder2012 présentent les facteurs de Bayes par défaut en régression, simple et multiple ; @liang2008 en donnent les fondements mathématiques, et @zellner1980 l’origine. @wagenmakers2010 détaillent le rapport de Savage–Dickey ; @gelman2019 discutent le R² bayésien. @kruschke2018 traite de la région d’équivalence et @lakens2017 du test d’équivalence. @rouder2014 et @schonbrodt2017 portent sur les plans séquentiels. @mcelreath2020 et @kruschke2015 prolongent ces idées vers les modèles de régression plus riches.

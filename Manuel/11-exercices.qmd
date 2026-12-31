@@ -1,0 +1,125 @@
+# Exercices de synthèse {#sec-exercices}
+
+```{r}
+#| include: false
+source("_common.R")
+# Exercice 1 : résumés publiés
+E1 <- statistiques(list(n = 60, mx = 10, my = 50, sx = 4, sy = 12, r = 0.35)); F1 <- ajuster(E1); Z1 <- resultats(F1, 0.5); M1 <- mco(E1)
+R1 <- exp(range(robustesse(E1)$log_bf))
+# Exercice 7 : a priori trop large
+Z7 <- lapply(c(R_DEFAUT, 2, 5), function(r) resultats(ajuster(ST, r), 1))
+# Exercice 8 : simulation
+d8 <- simuler_xy(60, 50, 0.8, 10, 8, 3, 2031); S8 <- statistiques(resumer(d8$x, d8$y)); Z8 <- resultats(ajuster(S8), 1); M8 <- mco(S8)
+# Exercice 9 : études répétées, n = 300
+R9 <- repeter_etudes(1000, 300, 0, 10, 3, R_DEFAUT, G)
+# Exercice 10 : étude suivie avec une pente
+S10 <- suivre_etude(200, 1.5, 10, 3, R_DEFAUT, G)
+# Exercice 11 : prédiction, pente nette
+NT <- analyser("nette"); m11 <- mel_moyenne_x(NT$f, 10); P11 <- list(moy = mel_moy(m11), m = mel_quant(m11, c(.025, .975)), p = mel_quant(mel_prediction_x(NT$f, 10), c(.025, .975)))
+```
+
+Ces exercices mobilisent plusieurs chapitres à la fois. Les six premiers se font avec une calculatrice ou à la main ; les suivants demandent l’application. Les corrections sont repliées.
+
+## Exercice 1 — Une analyse complète à partir de résumés
+
+Un article rapporte, pour 60 participants, une variable *x* (*M* = 10, *ÉT* = 4) et une variable *y* (*M* = 50, *ÉT* = 12), avec une corrélation de 0,35. Une pente de 0,5 unité de *y* par unité de *x* est jugée utile. Entrez ces résumés dans l’application (**Résumés**). Rédigez une conclusion qui répond aux trois questions.
+
+::: {.callout-note collapse="true" title="Correction"}
+Pente des moindres carrés *b* = 0,35 × 12/4 = `r nb(E1$b, 2)` ; *p* = `r nb(M1$p, 4)`. Sous H₁, la pente estimée est de `r nb(Z1$beta)` (intervalle crédible `r intervalle(Z1$ic)`), positive avec une probabilité de `r pct(Z1$p_pos)` et supérieure à 0,5 avec une probabilité de `r pct(Z1$p_util)`. BF₁₀ = `r bfm(Z1$log_bf)` (`r verbal_bf(Z1$log_bf)`), entre `r fmt_bf(log(R1[1]))` et `r fmt_bf(log(R1[2]))` selon l’échelle. Le lien est probablement réel et positif, et dépasse probablement la pente utile. Faute d’observations, ni le nuage ni les diagnostics ne peuvent être vérifiés : il faut le signaler.
+:::
+
+## Exercice 2 — Des cotes aux probabilités
+
+Avec BF₁₀ = 4, calculez P(H₁ | données) pour P(H₁) = 0,2, 0,5 et 0,8. Que reste-t-il identique ?
+
+::: {.callout-note collapse="true" title="Correction"}
+Cotes a priori 0,25, 1 et 4 ; cotes a posteriori 1, 4 et 16 ; P(H₁ | données) = 50 %, 80 % et 94,1 %. BF₁₀ reste 4 : il mesure ce que les données changent, quel que soit le point de départ.
+:::
+
+## Exercice 3 — Lire Savage–Dickey
+
+Sur le graphique de l’onglet **Analyse > Facteur de Bayes**, la densité a priori de θ en 0 vaut 0,900 et la densité a posteriori 0,150. Que vaut BF₁₀ ? Que dit-il ? Que vaudrait BF₁₀ si la densité a posteriori était 2,7 ?
+
+::: {.callout-note collapse="true" title="Correction"}
+BF₁₀ = 0,900/0,150 = 6 : les données ont rendu θ = 0 six fois moins plausible, soutien modéré à H₁. Avec 2,7, BF₁₀ = 1/3 : θ = 0 est devenu trois fois plus plausible, soutien modéré à H₀ (BF₀₁ = 3).
+:::
+
+## Exercice 4 — Un facteur orienté
+
+BF₁₀ = 2,5 et P(β > 0 | données, H₁) = 0,98. Calculez BF₊₀. Dans quel cas ce facteur est-il légitime ? Que vaudrait BF₋₀, pour l’hypothèse d’une pente négative ?
+
+::: {.callout-note collapse="true" title="Correction"}
+BF₊₀ = 2,5 × 0,98/0,5 = 4,9. Il est légitime si le sens positif a été prédit avant l’étude. BF₋₀ = 2,5 × 0,02/0,5 = 0,1 : les données contredisent l’hypothèse d’une pente négative.
+:::
+
+## Exercice 5 — Vrai ou faux ?
+
+a) Un R² de 0,10 signifie que la pente est sans importance pratique.
+b) Avec 20 observations et une corrélation observée nulle, on peut obtenir BF₀₁ = 10.
+c) La pente estimée bayésienne est toujours plus proche de zéro que la pente des moindres carrés.
+d) L’intervalle d’un nouvel individu se resserre vers zéro quand *n* augmente.
+e) Une distance de Cook inférieure à 1 garantit qu’une observation ne change pas la conclusion.
+
+::: {.callout-note collapse="true" title="Correction"}
+a) Faux : le R² mesure la part de variance expliquée, pas la taille de la pente dans les unités du problème (chapitre 3).
+b) Faux : avec 20 observations, BF₁₀ ne peut pas descendre sous `r nb(exp(log_bf_reg(0, 20, R_DEFAUT)), 2)`, soit BF₀₁ ≤ `r nb(1 / exp(log_bf_reg(0, 20, R_DEFAUT)), 1)` (chapitre 5).
+c) Vrai avec l’a priori de l’application, centré sur zéro : le facteur de rapprochement *k* est toujours inférieur à 1 (chapitre 4).
+d) Faux : il tend vers environ ±2σ (chapitre 6).
+e) Faux : dans le cas de référence, l’observation n° 15 (Cook 0,64) fait passer BF₁₀ de 2,05 à 10,2 (chapitre 7).
+:::
+
+## Exercice 6 — Règle « intervalle et ROPE »
+
+Avec une ROPE de ±1, que conclure dans chacun des cas suivants ? a) intervalle crédible [−0,4 ; 0,6] ; b) [1,2 ; 2,9] ; c) [−0,2 ; 2,2] ; d) [0,3 ; 1,6].
+
+::: {.callout-note collapse="true" title="Correction"}
+a) Équivalence pratique : l’intervalle est entièrement dans la ROPE. b) Pente utile : l’intervalle est entièrement au-delà de 1. c) Non tranchée : l’intervalle chevauche la ROPE et la région utile. d) Non tranchée, bien que la pente soit très probablement positive : elle peut être utile ou négligeable.
+:::
+
+## Exercice 7 — Un a priori trop large (application)
+
+Chargez le cas de référence. Avec **Personnalisée**, essayez *r* = 2, puis *r* = 5. Notez la pente estimée et BF₁₀. Expliquez.
+
+::: {.callout-note collapse="true" title="Correction"}
+*r* = 0,354 : pente `r nb(Z7[[1]]$beta)`, BF₁₀ = `r bfm(Z7[[1]]$log_bf)`. *r* = 2 : pente `r nb(Z7[[2]]$beta)`, BF₁₀ = `r bfm(Z7[[2]]$log_bf)`. *r* = 5 : pente `r nb(Z7[[3]]$beta)`, BF₁₀ = `r bfm(Z7[[3]]$log_bf)`. La pente se rapproche de celle des moindres carrés (moins de rapprochement), mais BF₁₀ chute et finit par soutenir H₀ : un a priori qui juge plausibles des corrélations de 0,9 est contredit par une pente modeste. C’est le paradoxe de Lindley.
+:::
+
+## Exercice 8 — Un échantillon simulé (application)
+
+Dans **Simuler un échantillon**, réglez *n* = 60, α = 50, β = 0,8, σ = 10, moyenne de *x* 8, écart-type de *x* 3, graine 2031. Analysez l’échantillon avec une pente utile de 1. La pente réelle (0,8) est-elle dans l’intervalle crédible ? Que conclut-on sur la question pratique ?
+
+::: {.callout-note collapse="true" title="Correction"}
+*b* = `r nb(S8$b)`, *p* = `r nb(M8$p, 3)` ; pente estimée `r nb(Z8$beta)`, intervalle crédible `r intervalle(Z8$ic)` : `r if (Z8$ic[1] < 0.8 && Z8$ic[2] > 0.8) "il contient la pente réelle" else "il ne contient pas la pente réelle"`. P(β > 1) = `r pct(Z8$p_util)`, P(ROPE) = `r pct(Z8$p_rope)`, BF₁₀ = `r bfm(Z8$log_bf)`. La pente réelle, 0,8, est sous la pente utile ; une étude de 60 étudiants ne suffit pas à le montrer clairement.
+:::
+
+## Exercice 9 — Beaucoup d’études sans lien (application)
+
+Dans **Simulations > Répéter l’étude**, simulez 1 000 études avec β = 0, σ = 10, écart-type de *x* = 3, *n* = 300, graine 2026. Comparez avec les résultats à 30 et 150 observations du chapitre 8.
+
+::: {.callout-note collapse="true" title="Correction"}
+*p* < 0,05 : `r pct(mean(R9[, "p"] < .05))`, toujours environ 5 %. BF₁₀ < 1/3 : `r pct(mean(exp(R9[, "log_bf"]) < 1/3))` ; BF₁₀ > 3 : `r pct(mean(exp(R9[, "log_bf"]) > 3))`. Le facteur de Bayes soutient de plus en plus souvent l’absence de lien quand *n* augmente ; la valeur *p* reste insensible à l’effectif.
+:::
+
+## Exercice 10 — Une pente réelle, suivie pas à pas (application)
+
+Dans **Simulations > Au fil des participants**, suivez une étude avec β = 1,5, σ = 10, écart-type de *x* = 3, jusqu’à 200 observations, graine 2026. BF₁₀ dépasse-t-il 10 ? Quand ? La valeur *p* passe-t-elle sous 0,05 ?
+
+::: {.callout-note collapse="true" title="Correction"}
+BF₁₀ dépasse 10 pour la première fois à *n* = `r S10$n[which(exp(S10$log_bf) > 10)[1]]` ; *p* passe sous 0,05 à *n* = `r S10$n[which(S10$p < .05)[1]]`. À *n* = 200, BF₁₀ = `r fmt_bf(tail(S10$log_bf, 1))`. Avec une pente réelle, BF₁₀ croît en moyenne de façon exponentielle avec *n*, malgré des fluctuations.
+:::
+
+## Exercice 11 — Prédire pour un étudiant (application)
+
+Chargez **Une pente nette**. Un étudiant prévoit d’étudier 10 heures par semaine. Donnez le score moyen prévu et l’intervalle qui répond à sa question.
+
+::: {.callout-note collapse="true" title="Correction"}
+Score moyen prévu `r nb(P11$moy)` (intervalle de la moyenne `r intervalle(P11$m)`). Pour cet étudiant, c’est l’intervalle de prédiction qui compte : `r intervalle(P11$p)`. Même avec un lien très net, la variabilité individuelle domine.
+:::
+
+## Exercice 12 — Corriger un compte rendu
+
+Corrigez ce compte rendu : « Pour 25 étudiants, la régression du score sur les heures d’étude est significative (*p* = 0,01). Le temps d’étude améliore donc les résultats : chaque heure fait gagner 1,2 point. Une valeur aberrante a été retirée pour vérification, sans changer le sens du résultat. »
+
+::: {.callout-note collapse="true" title="Correction"}
+Il manque : le modèle et l’a priori ; la pente estimée avec son intervalle ; la question pratique ; le facteur de Bayes ; la sensibilité. Le vocabulaire causal (« améliore », « fait gagner ») n’est pas justifié par des données observationnelles. Surtout, la « valeur aberrante » est le point qui porte tout le lien : avec elle, BF₁₀ = `r bfm(analyser("influent")$z$log_bf)` ; sans elle, BF₁₀ = `r bfm(analyser("influent", sans = 25)$z$log_bf)` et la pente est presque nulle. Il faut donner les deux analyses et conclure que le lien repose sur un seul étudiant (chapitre 7).
+:::

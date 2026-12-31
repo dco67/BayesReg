@@ -1,0 +1,164 @@
+# Sensibilité et robustesse {#sec-sensibilite}
+
+```{r}
+#| include: false
+source("_common.R")
+RB <- robustesse(ST)
+SC <- lapply(names(scenarios), analyser); names(SC) <- names(scenarios)
+RBS <- lapply(SC, function(a) exp(range(robustesse(a$st)$log_bf)))
+i15 <- which.max(diagnostics(REF$x, REF$y)$cook)
+V <- list(base = RES, large = resultats(ajuster(ST, 1 / 2), 1), tlarge = resultats(ajuster(ST, sqrt(2) / 2), 1),
+  seuil05 = resultats(FIT, 0.5), sans15 = analyser("modeste", sans = i15)$z)
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. lire une courbe de robustesse du facteur de Bayes selon l’échelle *r* ;
+2. distinguer les résultats sensibles à l’a priori de ceux qui le sont peu ;
+3. examiner l’effet des autres choix de l’analyse : pente utile, observation influente ;
+4. présenter une analyse de sensibilité en quelques lignes.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Une analyse bayésienne repose sur des choix : l’échelle de l’a priori, la pente utile, les observations retenues. Une conclusion **robuste** résiste aux variations raisonnables de ces choix ; une conclusion **fragile** en dépend, et il faut le dire. La courbe de robustesse fait ce travail pour l’échelle *r* en un seul graphique.
+:::
+
+## La courbe de robustesse {#sec-robustesse}
+
+La courbe de robustesse trace BF₁₀ pour toutes les échelles *r* de 0,05 à 1, à données fixes (@fig-robustesse, @fig-app-robustesse).
+
+```{r}
+#| label: fig-robustesse
+#| fig-cap: "Cas de référence : BF₁₀ selon l’échelle r de l’a priori de Cauchy (échelle logarithmique). Points : échelles moyenne, large et très large. Bande grise : 1/3 ≤ BF₁₀ ≤ 3."
+#| fig-height: 3.2
+std <- data.frame(r = ECHELLES_R, bf = exp(vapply(ECHELLES_R, function(r) log_bf_reg(ST$R2, ST$n, r), numeric(1))))
+ggplot(RB, aes(r, exp(log_bf))) + annotate("rect", xmin = -Inf, xmax = Inf, ymin = 1/3, ymax = 3, fill = "grey92") + geom_hline(yintercept = 1, colour = "grey50") +
+  geom_line(colour = COUL$post, linewidth = 1.1) + geom_point(data = std, aes(r, bf), colour = COUL$seuil, size = 2.6) +
+  scale_y_log10(breaks = c(1/3, 1, 2, 3), labels = c("1/3", "1", "2", "3"), limits = c(.3, 3.4)) + scale_x_continuous(labels = fmt_axe) +
+  labs(x = "Échelle r de l’a priori", y = "BF₁₀ (échelle log)")
+```
+
+Pour le cas de référence, BF₁₀ varie de `r fmt_bf(min(RB$log_bf))` à `r fmt_bf(max(RB$log_bf))` sur toute la plage. La forme de la courbe est typique :
+
+- pour une échelle **très petite**, H₁ ne se distingue presque plus de H₀ (il n’admet que des pentes minuscules) et BF₁₀ tend vers 1 ;
+- BF₁₀ atteint un **maximum** pour une échelle voisine de la pente standardisée observée ;
+- pour une échelle **très grande**, H₁ mise sur des liens très forts que les données contredisent, et BF₁₀ diminue : c’est le paradoxe de Lindley (chapitre 5).
+
+Ici, la courbe reste entièrement dans la zone anecdotique : quelle que soit l’échelle raisonnable, les données ne départagent guère les modèles. La conclusion « soutien anecdotique à H₁ » est **robuste**, au sens où aucun choix de *r* ne la change de nature.
+
+![**Analyse > Facteur de Bayes** : la courbe de robustesse, cas de référence](images/app-robustesse.png){#fig-app-robustesse}
+
+Le @tbl-robustesse applique la même lecture aux cinq scénarios.
+
+```{r}
+#| label: tbl-robustesse
+#| tbl-cap: "Plage de BF₁₀ pour les échelles r de 0,05 à 1, dans les cinq scénarios."
+lec <- function(b) if (all(b > 3)) "Robuste en faveur de H₁" else if (all(b < 1/3)) "Robuste en faveur de H₀" else if (all(b >= 1/3 & b <= 3)) "Robuste : peu concluant" else if (all(b > 1)) "Sens stable (H₁), force variable" else if (all(b < 1)) "Sens stable (H₀), force variable" else "Le sens dépend de r"
+knitr::kable(data.frame(Scénario = sapply(SC, function(a) a$c$titre), `BF₁₀ (r = 0,354)` = sapply(SC, function(a) fmt_bf(a$z$log_bf)),
+  `Plage sur r` = sapply(RBS, function(b) paste(fmt_bf(log(b[1])), "à", fmt_bf(log(b[2])))), Lecture = sapply(RBS, lec), check.names = FALSE),
+  align = "lrcl", row.names = FALSE)
+```
+
+Le cas de l’enquête de 150 étudiants est instructif : BF₁₀ va de `r fmt_bf(log(RBS$nulle[1]))` à `r fmt_bf(log(RBS$nulle[2]))`. Le **sens** (vers H₀) est stable, mais sa **force** dépend de *r* : pour des échelles très petites, H₁ ressemble tant à H₀ que les données ne peuvent plus les distinguer. Il faut le signaler, en rappelant que les échelles usuelles donnent toutes un soutien modéré à fort à l’absence de lien.
+
+## Ce que r change, et ce qu’il ne change guère
+
+Le chapitre 2 l’a montré : l’échelle *r* agit surtout sur le facteur de Bayes. L’estimation de la pente, l’intervalle crédible et les probabilités sous H₁ bougent un peu avec 30 observations, beaucoup moins avec davantage de données. Le @tbl-sensib rassemble les principaux choix pour le cas de référence.
+
+```{r}
+#| label: tbl-sensib
+#| tbl-cap: "Cas de référence : effet des principaux choix de l’analyse."
+lg <- function(z, nom) data.frame(Choix = nom, `Pente estimée` = fmt(z$beta), `Intervalle crédible` = intervalle(z$ic), `P(β > seuil)` = pct(z$p_util),
+  `P(ROPE)` = pct(z$p_rope), `BF₁₀` = fmt_bf(z$log_bf), check.names = FALSE)
+knitr::kable(rbind(lg(V$base, "Analyse principale (r = 0,354, seuil 1)"), lg(V$large, "Échelle large (r = 0,5)"), lg(V$tlarge, "Échelle très large (r = 0,707)"),
+  lg(V$seuil05, "Pente utile de 0,5"), lg(V$sans15, paste0("Sans l’observation n° ", i15))), align = "lrcrrr", row.names = FALSE)
+```
+
+Trois lectures se dégagent :
+
+1. **L’échelle *r*** déplace BF₁₀ de `r fmt_bf(V$tlarge$log_bf)` à `r fmt_bf(V$base$log_bf)`, sans changer sa nature ; la pente estimée bouge de quelques centièmes.
+2. **La pente utile** ne change ni la distribution ni BF₁₀, seulement la question pratique : avec un seuil de 0,5, une pente utile devient probable (`r pct(V$seuil05$p_util)`). Le seuil doit donc être fixé et justifié d’avance (chapitre 4).
+3. **L’observation n° `r i15`** pèse plus que tous les autres choix : sans elle, BF₁₀ = `r fmt_bf(V$sans15$log_bf)` (chapitre 7). C’est le résultat le plus important de l’analyse de sensibilité, et il ne concerne pas l’a priori.
+
+## Les autres choix
+
+Au-delà de l’échelle *r*, d’autres choix méritent un mot dans un compte rendu :
+
+- **Le modèle linéaire.** Si les résidus montrent une courbure, une droite décrit mal les données (chapitre 7) ; une régression polynomiale peut être plus appropriée.
+- **La normalité des erreurs.** Avec des valeurs extrêmes, une régression robuste, qui donne moins de poids aux grands résidus, permet de vérifier que la conclusion ne tient pas à quelques observations.
+- **La forme de l’a priori.** L’application utilise une loi de Cauchy, comme JASP et BayesFactor. Un a priori normal de même échelle donne des estimations très proches ; ses queues plus minces le rendent un peu plus sensible au paradoxe de Lindley.
+- **Une hypothèse orientée.** Si le sens de la pente a été prédit avant l’étude, BF₊₀ est le facteur pertinent (chapitre 5) ; il faut alors le dire, et le rapporter avec BF₁₀.
+
+::: {.callout-tip title="Présenter la sensibilité en quelques lignes"}
+« Avec un a priori de Cauchy d’échelle 0,354 sur la pente standardisée, BF₁₀ = 2,05 ; il reste entre 1,29 et 2,09 pour des échelles de 0,05 à 1. La pente estimée varie de 1,05 à 1,19 selon l’échelle. Sans l’étudiant n° 15 (0,9 heure, score 76,9), BF₁₀ atteint 10,2 : la force de la conclusion dépend en partie de cette observation, que rien ne justifie d’exclure. »
+:::
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- La courbe de robustesse est sous l’onglet **Analyse > Facteur de Bayes** ; le point orange marque le réglage en cours, les points gris les trois échelles usuelles. La phrase qui suit indique si la conclusion est robuste (@fig-app-robustesse).
+- L’échelle se change sous **Échelle de l’a priori** ; la pente utile sous **Pente utile** ; une observation s’exclut sous **Exclure une observation**. Changez un choix à la fois, et notez ce qui bouge.
+- L’onglet **Compte rendu** ajoute, si on le demande, la plage de BF₁₀ sur la courbe de robustesse.
+:::
+
+## Atelier guidé dans l’application {#sec-atelier-9}
+
+1. Chargez le cas de référence et ouvrez **Analyse > Facteur de Bayes**. Notez les valeurs minimale et maximale de BF₁₀ sur la courbe de robustesse. La conclusion est-elle robuste ?
+2. Pour quelle échelle BF₁₀ est-il maximal ? Comparez-la à la pente standardisée estimée (**Analyse > Résultats**).
+3. Chargez **Aucun lien utile ?**. Décrivez la courbe. Le sens de la conclusion dépend-il de *r* ? Sa force ?
+4. Revenez au cas de référence et reproduisez le @tbl-sensib, une ligne à la fois.
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** De `r fmt_bf(min(RB$log_bf))` à `r fmt_bf(max(RB$log_bf))` : robuste, mais peu concluant.
+
+**Étape 2.** Vers *r* ≈ `r nb(RB$r[which.max(RB$log_bf)], 2)`, proche de la pente standardisée estimée (`r nb(RES$theta, 2)`).
+
+**Étape 3.** BF₁₀ décroît de `r fmt_bf(log(RBS$nulle[2]))` (très petite échelle) à `r fmt_bf(log(RBS$nulle[1]))` (*r* = 1). Le sens (vers H₀) est stable ; la force dépend de *r*.
+
+**Étape 4.** Voir le @tbl-sensib.
+:::
+
+## Exercices
+
+**Exercice 1.** Pourquoi BF₁₀ tend-il vers 1 quand l’échelle *r* tend vers 0 ?
+
+**Exercice 2.** Une étude rapporte seulement BF₁₀ = 12 avec *r* = 0,1, sans justification. Que demandez-vous ?
+
+**Exercice 3.** Dans le @tbl-sensib, quel choix pèse le plus ? Que faut-il en conclure pour le compte rendu ?
+
+**Exercice 4.** Rédigez, pour le scénario « Un point qui pèse lourd », deux phrases d’analyse de sensibilité.
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. Avec *r* → 0, H₁ n’admet que des pentes infiniment proches de zéro : il prédit les mêmes données que H₀, et leur rapport tend vers 1.
+2. La justification du choix de *r* avant l’étude, le résultat avec l’échelle par défaut (0,354) et la courbe de robustesse. Une petite échelle choisie après coup peut être retenue précisément parce qu’elle maximise BF₁₀.
+3. L’observation n° `r i15`, bien plus que l’échelle *r*. Le compte rendu doit donner BF₁₀ avec et sans elle, et dire qu’il n’y a pas de raison de l’exclure.
+4. Par exemple : « Avec les 25 étudiants, BF₁₀ = `r bfm(SC$influent$z$log_bf)`, entre `r fmt_bf(log(RBS$influent[1]))` et `r fmt_bf(log(RBS$influent[2]))` selon l’échelle. Sans l’étudiant qui déclare 22 heures d’étude (distance de Cook 2,39), BF₁₀ = `r fmt_bf(analyser("influent", sans = 25)$z$log_bf)` : la conclusion repose entièrement sur lui. »
+:::
+
+::: {.callout-important title="À retenir"}
+1. La courbe de robustesse trace BF₁₀ selon *r* : elle tend vers 1 pour *r* → 0, culmine, puis décroît.
+2. Une conclusion est robuste si elle garde sa nature sur toute la plage raisonnable de *r*.
+3. *r* agit surtout sur BF₁₀ ; la pente utile, seulement sur la question pratique.
+4. Une observation influente peut peser plus que tous les choix d’a priori.
+5. Une analyse de sensibilité tient en quelques lignes et fait partie du compte rendu.
+:::
+
+## Quiz
+
+1. Quand *r* tend vers 0, BF₁₀ tend vers :
+   a) 0 ; b) 1 ; c) l’infini.
+2. Une courbe de robustesse entièrement au-dessus de 3 signifie :
+   a) que la conclusion en faveur de H₁ résiste aux choix de *r* ; b) que *r* a été mal choisi ; c) que la pente est utile.
+3. Changer la pente utile modifie :
+   a) BF₁₀ ; b) la courbe de robustesse ; c) P(β > seuil) et P(ROPE).
+4. Dans le cas de référence, le choix qui pèse le plus sur BF₁₀ est :
+   a) l’échelle *r* ; b) la pente utile ; c) l’observation n° `r i15`.
+5. Choisir *r* après avoir vu les données pour maximiser BF₁₀ :
+   a) est acceptable si on le dit ; b) invalide l’analyse ; c) est la pratique recommandée.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **a.**
+3. **c.**
+4. **c.**
+5. **b.**
+:::

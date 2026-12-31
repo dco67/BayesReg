@@ -1,0 +1,201 @@
+# Les données et la droite des moindres carrés {#sec-donnees}
+
+```{r}
+#| include: false
+source("_common.R")
+# Échantillons simulés : α = 60, β = 1,2, σ = 10, x ~ N(8 ; 3), 30 étudiants
+POP <- list(n = 30, alpha = 60, beta = 1.2, sigma = 10, mx = 8, sx = 3)
+simul <- function(g) { d <- simuler_xy(POP$n, POP$alpha, POP$beta, POP$sigma, POP$mx, POP$sx, g); s <- statistiques(resumer(d$x, d$y))
+  c(d, list(st = s, z = resultats(ajuster(s), 1), m = mco(s))) }
+S26 <- simul(2026); graines <- 2026:2030; SG <- lapply(graines, simul)
+# Résumés arrondis
+STr <- statistiques(list(n = 30, mx = 7.46, my = 68.58, sx = 2.82, sy = 9.51, r = 0.39)); Zr <- resultats(ajuster(STr), 1)
+# Quartet d'Anscombe
+ANS <- lapply(1:4, function(i) { x <- anscombe[[paste0("x", i)]]; y <- anscombe[[paste0("y", i)]]; s <- statistiques(resumer(x, y))
+  list(x = x, y = y, st = s, z = resultats(ajuster(s), 0.25), m = mco(s)) })
+```
+
+::: {.callout-tip title="Objectifs d’apprentissage"}
+À la fin de ce chapitre, vous pourrez :
+
+1. entrer des données dans l’application de quatre façons ;
+2. calculer la pente et l’ordonnée des moindres carrés, la corrélation, le R² et l’écart-type résiduel ;
+3. expliquer pourquoi *n*, les moyennes, les écarts-types et la corrélation suffisent au calcul ;
+4. repérer, sur un nuage de points, ce que ces résumés ne montrent pas ;
+5. constater qu’une même population peut produire des échantillons qui conduisent à des conclusions différentes.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Pour le modèle linéaire normal, cinq nombres (*n*, $\bar x$, $\bar y$, $s_x$, $s_y$) et la corrélation *r* contiennent toute l’information utile : l’analyse donne le même résultat à partir des observations ou de leurs résumés. Mais ces résumés supposent que le modèle convient. Seul le **nuage de points** permet de voir une courbure, une valeur extrême ou un point isolé, qui peuvent changer la conclusion.
+:::
+
+## Quatre façons d’entrer les données
+
+- **Scénario** : les données fixes d’un des cinq cas de l’application, chargées depuis l’onglet **Introduction**. C’est la source par défaut.
+- **Résumés** : l’effectif, les deux moyennes, les deux écarts-types et la corrélation. C’est souvent tout ce que rapporte un article.
+- **Simuler un échantillon** : l’application tire *x* dans une loi normale, puis *y* = α + β*x* plus une erreur normale d’écart-type σ. La **graine** fixe le tirage. **Télécharger le CSV** enregistre l’échantillon affiché.
+- **Charger un fichier** : un fichier CSV avec une ligne par observation ; on choisit la colonne de *x* et celle de *y*. Le séparateur est détecté automatiquement, et la virgule décimale est acceptée avec un séparateur point-virgule ou tabulation. Les noms des colonnes deviennent les noms des variables dans les graphiques et le compte rendu.
+
+Avec des observations (scénario, simulation ou fichier), l’application trace le nuage de points, propose les diagnostics et permet d’**exclure une observation**. Avec des résumés, seule la droite est disponible.
+
+## La droite des moindres carrés {#sec-mco}
+
+Parmi toutes les droites possibles, les **moindres carrés ordinaires** (MCO) retiennent celle qui rend la plus petite possible la somme des carrés des écarts verticaux entre les points et la droite (@fig-residus). Ses coefficients ont une forme simple. Avec
+
+$$S_{xx} = \sum_i (x_i - \bar x)^2, \qquad S_{xy} = \sum_i (x_i - \bar x)(y_i - \bar y), \qquad S_{yy} = \sum_i (y_i - \bar y)^2,$$
+
+la pente et l’ordonnée valent
+
+$$b = \frac{S_{xy}}{S_{xx}} = r\,\frac{s_y}{s_x}, \qquad a = \bar y - b\,\bar x .$$
+
+La droite passe toujours par le point moyen $(\bar x, \bar y)$. Pour le cas de référence, *b* = `r nb(ST$b, 3)` point par heure et *a* = `r nb(ST$a)` : la droite des moindres carrés est
+
+$$\widehat{\text{score}} = `r nbm(ST$a)` + `r nbm(ST$b, 3)` \times \text{heures}.$$
+
+```{r}
+#| label: fig-residus
+#| fig-cap: "Cas de référence : la droite des moindres carrés et les résidus, écarts verticaux entre chaque score et la droite. La droite rend minimale la somme de leurs carrés."
+#| fig-height: 3.4
+dd <- data.frame(x = REF$x, y = REF$y, yh = ST$a + ST$b * REF$x)
+ggplot(dd, aes(x, y)) + geom_segment(aes(xend = x, yend = yh), colour = COUL$seuil, alpha = .6) +
+  geom_abline(intercept = ST$a, slope = ST$b, colour = COUL$mco, linewidth = 1) + geom_point(colour = COUL$point, size = 2.2) +
+  annotate("point", x = ST$mx, y = ST$my, shape = 4, size = 4, stroke = 1.3) +
+  scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "Heures d’étude par semaine", y = "Score à l’examen")
+```
+
+Trois autres nombres décrivent la qualité de l’ajustement :
+
+- La **corrélation** *r* = `r nb(ST$r, 3)` mesure la force du lien linéaire, entre −1 et 1, sans unité.
+- Le **R²** = *r*² = `r nb(ST$R2, 3)` est la part de la variance des scores qui suit la droite : ici `r pct(ST$R2, 0)`. Le reste, `r pct(1 - ST$R2, 0)`, tient aux différences entre étudiants qui ne s’expliquent pas par le temps d’étude.
+- L’**écart-type résiduel** $s = \sqrt{S_{yy}(1 - r^2)/(n - 2)}$ = `r nb(OLS$s)` points estime σ : l’écart typique d’un score par rapport à la droite.
+
+Un R² de `r nb(ST$R2, 2)` peut sembler faible. En sciences sociales, c’est courant : le temps d’étude n’est qu’un facteur parmi beaucoup d’autres. La pente peut néanmoins compter en pratique, ce que le R² ne dit pas.
+
+## Des résumés suffisants
+
+Les formules ci-dessus n’utilisent que *n*, les moyennes, les écarts-types et *r* : $S_{xx} = (n - 1)s_x^2$, $S_{yy} = (n - 1)s_y^2$ et $S_{xy} = r\,s_x s_y (n - 1)$. C’est aussi vrai pour l’analyse bayésienne : la vraisemblance du modèle normal ne dépend des données qu’à travers ces quantités, et le facteur de Bayes ne dépend même que de *n* et de *R*² (chapitre 5).
+
+Saisis avec deux décimales (*n* = 30, $\bar x$ = 7,46, $\bar y$ = 68,58, $s_x$ = 2,82, $s_y$ = 9,51, *r* = 0,39), les résumés du cas de référence donnent une pente estimée de `r nb(Zr$beta)` et BF₁₀ = `r bfm(Zr$log_bf)`, au lieu de `r nb(RES$beta)` et `r bfm(RES$log_bf)` avec les observations. L’écart vient seulement de l’arrondi de *r* : avec trois décimales, il disparaît presque.
+
+## Ce que les résumés ne montrent pas
+
+Les résumés sont suffisants **si le modèle est juste**. Ils ne disent pas si la relation est vraiment linéaire, s’il y a une valeur extrême ou un point isolé. L’exemple classique est le **quartet d’Anscombe** : quatre jeux de 11 observations, fournis avec ce manuel ([`anscombe-1.csv`](donnees/anscombe-1.csv) à [`anscombe-4.csv`](donnees/anscombe-4.csv)), qui ont presque exactement les mêmes résumés (@tbl-anscombe).
+
+```{r}
+#| label: tbl-anscombe
+#| tbl-cap: "Le quartet d’Anscombe : quatre jeux de données, les mêmes résumés et les mêmes analyses (r = 0,354)."
+knitr::kable(data.frame(Jeu = 1:4, `Moyenne x` = sapply(ANS, function(a) fmt(a$st$mx)), `Moyenne y` = sapply(ANS, function(a) fmt(a$st$my)),
+  r = sapply(ANS, function(a) fmt(a$st$r, 3)), `Pente b` = sapply(ANS, function(a) fmt(a$st$b, 3)), `p (MCO)` = sapply(ANS, function(a) fmt(a$m$p, 4)),
+  `BF₁₀` = sapply(ANS, function(a) fmt_bf(a$z$log_bf)), check.names = FALSE), align = "rrrrrrr")
+```
+
+```{r}
+#| label: fig-anscombe
+#| fig-cap: "Le quartet d’Anscombe : quatre nuages très différents, une même droite des moindres carrés et un même facteur de Bayes."
+#| fig-height: 4.4
+dd <- do.call(rbind, lapply(1:4, function(i) data.frame(jeu = paste("Jeu", i), x = ANS[[i]]$x, y = ANS[[i]]$y)))
+ggplot(dd, aes(x, y)) + geom_abline(intercept = 3, slope = .5, colour = COUL$mco, linewidth = .9) + geom_point(colour = COUL$point, size = 2) +
+  facet_wrap(~ jeu, ncol = 2) + scale_x_continuous(labels = fmt_axe) + scale_y_continuous(labels = fmt_axe) + labs(x = "x", y = "y")
+```
+
+Les quatre analyses sont identiques au centième près ; pourtant, seule la première convient (@fig-anscombe). Le jeu 2 suit une **courbe** : une droite le décrit mal. Dans le jeu 3, un seul **point extrême** tire la droite vers le haut ; sans lui, les dix autres sont parfaitement alignés sur une autre droite. Dans le jeu 4, toute la pente repose sur **un seul point isolé** en *x* ; sans lui, *x* ne varie même pas. Dans ces trois cas, la pente, son intervalle et le facteur de Bayes sont des nombres sans fondement. Le chapitre 7 donne les outils pour repérer ces situations.
+
+::: {.callout-warning title="Hypothèses du modèle"}
+1. **Linéarité** : le score moyen varie en ligne droite avec *x*, dans l’étendue observée.
+2. **Indépendance** : chaque étudiant compte une fois, et les scores des uns n’influencent pas ceux des autres.
+3. **Variance constante** : les scores s’écartent autant de la droite pour toutes les valeurs de *x*.
+4. **Normalité approximative** des écarts. Avec 30 observations ou plus, une asymétrie modérée a peu d’effet sur l’analyse de la pente ; les valeurs extrêmes et les points isolés, eux, en ont toujours.
+:::
+
+## Une même population, des échantillons différents
+
+Simulons un échantillon de 30 étudiants dans une population où la pente réelle vaut `r nb(POP$beta, 1)` point par heure (α = `r POP$alpha`, σ = `r POP$sigma`, des heures d’étude de moyenne `r POP$mx` et d’écart-type `r POP$sx`). Avec la graine 2026, la pente des moindres carrés vaut `r nb(S26$st$b)` et la corrélation `r nb(S26$st$r)` (@fig-app-donnees-sim).
+
+![L’onglet **Données** avec un échantillon simulé (graine 2026)](images/app-donnees-sim.png){#fig-app-donnees-sim}
+
+Changeons seulement la graine : la population reste la même, mais l’échantillon change (@tbl-graines).
+
+```{r}
+#| label: tbl-graines
+#| tbl-cap: "Cinq échantillons tirés de la même population (pente réelle de 1,2 point par heure, 30 étudiants, r = 0,354)."
+knitr::kable(data.frame(Graine = graines, `Pente b` = sapply(SG, function(a) fmt(a$st$b)),
+  `p (MCO)` = sapply(SG, function(a) fmt(a$m$p, 3)), `Intervalle crédible` = sapply(SG, function(a) intervalle(a$z$ic)),
+  `P(β > 1)` = sapply(SG, function(a) pct(a$z$p_util)), `BF₁₀` = sapply(SG, function(a) fmt_bf(a$z$log_bf)), check.names = FALSE),
+  align = "rrrcrr")
+```
+
+Les pentes observées vont de `r fmt(min(sapply(SG, function(a) a$st$b)))` à `r fmt(max(sapply(SG, function(a) a$st$b)))`, et BF₁₀ de `r fmt_bf(min(sapply(SG, function(a) a$z$log_bf)))` à `r fmt_bf(max(sapply(SG, function(a) a$z$log_bf)))`  ; deux études sur cinq seulement atteignent *p* < 0,05. Le cas de référence est d’ailleurs un sixième échantillon de cette même population (graine 2036). Avec 30 étudiants et un lien de cette force, une étude isolée ne permet pas de conclure de façon fiable. Le chapitre 8 poursuit cette idée avec des centaines d’études simulées.
+
+::: {.callout-note title="🖥️ Dans l’application"}
+- Sous **Données**, choisissez **Scénario**, **Résumés**, **Simuler un échantillon** ou **Charger un fichier**. Charger un scénario remet la source à **Scénario**.
+- L’onglet **Données** affiche les résumés de *x* et de *y*, le nuage de points avec la droite des moindres carrés et un encadré qui donne *r*, R², *b*, *a* et *s* (@fig-app-donnees).
+- Avec **Charger un fichier**, choisissez la **Variable explicative (x)** et la **Variable à prédire (y)** ; l’application indique combien de lignes incomplètes elle a exclues (@fig-app-fichier).
+- En simulation, changer la graine produit un nouvel échantillon ; la même graine redonne le même. **Télécharger le CSV** enregistre l’échantillon (colonnes `x` et `y`).
+:::
+
+![L’onglet **Données**, cas de référence](images/app-donnees.png){#fig-app-donnees}
+
+![Les réglages de **Charger un fichier**, avec le fichier `anscombe-3.csv`](images/app-fichier.png){#fig-app-fichier width="40%"}
+
+## Atelier guidé dans l’application {#sec-atelier-3}
+
+1. Chargez le cas de référence et ouvrez **Données**. Vérifiez *b*, *a*, *r* et R². Retrouvez *b* à partir de *r*, $s_x$ et $s_y$.
+2. Choisissez **Résumés** et entrez les valeurs arrondies : *n* = 30, moyenne de *x* 7,46, écart-type 2,82, *r* = 0,39, moyenne de *y* 68,58, écart-type 9,51. Comparez la pente estimée et BF₁₀ à ceux du scénario.
+3. Choisissez **Simuler un échantillon** en gardant les valeurs proposées (n = 30, α = 60, β = 1,2, σ = 10, graine 2026). Notez *b*, puis, dans **Analyse > Résultats**, l’intervalle crédible et BF₁₀. Remplacez la graine par 2027, 2028, 2029 et 2030.
+4. Téléchargez les quatre fichiers du quartet d’Anscombe et chargez-les tour à tour. Comparez les résultats de **Analyse > Résultats**, puis les nuages de **Données**.
+
+::: {.callout-tip collapse="true" title="Résultats de référence"}
+**Étape 1.** *b* = `r nb(ST$b, 3)`, *a* = `r nb(ST$a)`, *r* = `r nb(ST$r, 3)`, R² = `r nb(ST$R2, 3)` ; `r nb(ST$r, 3)` × `r nb(ST$sy)` / `r nb(ST$sx)` = `r nb(ST$r * ST$sy / ST$sx, 3)`.
+
+**Étape 2.** Pente estimée `r nb(Zr$beta)` et BF₁₀ = `r bfm(Zr$log_bf)`, au lieu de `r nb(RES$beta)` et `r bfm(RES$log_bf)` : l’arrondi de *r* à deux décimales suffit à faire bouger BF₁₀.
+
+**Étape 3.** Voir le @tbl-graines : selon la graine, BF₁₀ va de `r fmt_bf(min(sapply(SG, function(a) a$z$log_bf)))` à `r fmt_bf(max(sapply(SG, function(a) a$z$log_bf)))`.
+
+**Étape 4.** Voir le @tbl-anscombe et la @fig-anscombe : les résultats sont identiques, les nuages très différents. Pour le jeu 4, l’onglet **Diagnostics** signale un point de levier maximal.
+:::
+
+## Exercices
+
+**Exercice 1.** Un article rapporte : *n* = 50, $s_x$ = 4, $s_y$ = 12, *r* = 0,30. Calculez la pente des moindres carrés et le R².
+
+**Exercice 2.** Pourquoi la droite des moindres carrés passe-t-elle par le point moyen $(\bar x, \bar y)$ ?
+
+**Exercice 3.** Un R² de 0,15 signifie-t-il que le temps d’étude « n’a pas d’importance » ?
+
+**Exercice 4.** Dans le jeu 3 d’Anscombe, que deviendrait la pente sans le point extrême ? Faut-il le retirer ?
+
+::: {.callout-note collapse="true" title="Éléments de correction"}
+1. *b* = 0,30 × 12 / 4 = 0,90 unité de *y* par unité de *x* ; R² = 0,09.
+2. Parce que $a = \bar y - b\,\bar x$ : en $x = \bar x$, la droite vaut exactement $\bar y$.
+3. Non. Le R² mesure la part de la variabilité individuelle qui suit la droite. Une pente de 1 point par heure peut compter en pratique même si les scores varient beaucoup pour d’autres raisons ; inversement, un R² élevé ne garantit pas une pente utile.
+4. Les dix autres points sont presque parfaitement alignés sur une droite de pente plus faible (environ 0,35). On ne retire pas le point pour autant : on vérifie s’il s’agit d’une erreur, on rapporte les deux analyses et on explique (chapitre 7).
+:::
+
+::: {.callout-important title="À retenir"}
+1. La droite des moindres carrés : $b = S_{xy}/S_{xx} = r\,s_y/s_x$ et $a = \bar y - b\,\bar x$ ; elle passe par le point moyen.
+2. *r* mesure la force du lien, R² = *r*² la part de variance qui suit la droite, *s* l’écart typique autour de la droite.
+3. *n*, les moyennes, les écarts-types et *r* suffisent aux calculs ; le facteur de Bayes ne dépend que de *n* et de R².
+4. Les résumés ne montrent ni courbure, ni valeur extrême, ni point isolé : regardez toujours le nuage.
+5. Une même population produit des échantillons qui peuvent conduire à des conclusions différentes.
+:::
+
+## Quiz
+
+1. La pente des moindres carrés vaut :
+   a) $r\, s_x/s_y$ ; b) $r\, s_y/s_x$ ; c) $r^2$.
+2. Le R² du cas de référence, `r nb(ST$R2, 2)`, signifie que :
+   a) la pente vaut `r nb(ST$R2, 2)` ; b) `r pct(ST$R2, 0)` de la variance des scores suit la droite ; c) le lien est nul.
+3. Les quatre jeux d’Anscombe ont :
+   a) les mêmes nuages ; b) les mêmes résumés et les mêmes analyses ; c) des facteurs de Bayes très différents.
+4. Changer la graine d’une simulation, à paramètres égaux, change :
+   a) la population ; b) l’échantillon ; c) les deux.
+5. Le facteur de Bayes de l’application dépend des données seulement par :
+   a) *n* et R² ; b) la moyenne de *y* ; c) l’unité de *x*.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **b.**
+3. **b.**
+4. **b.**
+5. **a.**
+:::
